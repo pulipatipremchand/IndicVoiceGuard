@@ -5,6 +5,10 @@ on:
     branches: [main]
     paths:
       - 'tests/xlsr_reference.py'
+      - 'tests/encoder.mjs'
+      - 'scripts/pack_encoder.py'
+      - 'web/simd.js'
+      - 'web/xlsr.js'
       - '.github/workflows/xlsr-reference.yml'
 permissions:
   contents: read
@@ -26,9 +30,18 @@ jobs:
         run: |
           curl -fsSL --retry 2 --max-time 480 -o public.safetensors https://huggingface.co/facebook/wav2vec2-xls-r-300m/resolve/656257b452c5af85933386c5bd492d269f7db5ef/model.safetensors
           .venv/bin/python tests/xlsr_reference.py public.safetensors
+      - name: Compare two browser representations
+        run: |
+          for bits in 8 16; do
+            .venv/bin/python scripts/pack_encoder.py public.safetensors "encoder-$bits" "$bits"
+            node tests/encoder.mjs "encoder-$bits"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: generated-signal-reference
-          path: xlsr-reference.json
+          path: |
+            xlsr-reference.json
+            manifest-*.json
+            embeddings-*.json
           retention-days: 1
           if-no-files-found: error
