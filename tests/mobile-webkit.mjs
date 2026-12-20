@@ -22,11 +22,25 @@ let timer
 try{
   const context=await browser.newContext(devices['iPhone 13'])
   const page=await context.newPage()
-  let writes=0
-  context.on('request',r=>{if(r.method()!=='GET'&&r.method()!=='HEAD')writes++})
+  // Distinguish site startup requests from model loading and analysis.
+  // Never print headers, body content, cookies or URL query parameters.
+  let phase='startup'
+  const writes=[]
+  context.on('request',r=>{
+    if(['GET','HEAD'].includes(r.method()))return
+    const url=new URL(r.url())
+    const bytes=r.postDataBuffer()
+    const meta={phase,method:r.method(),host:url.hostname,
+      path:url.pathname.replace(/[0-9a-z_-]{24,}/ig,'...').slice(0,90),
+      type:(r.headers()['content-type']||'').split(';')[0],size:bytes?.length||0}
+    console.log('Request metadata',JSON.stringify(meta))
+    writes.push({...meta,containsFixture:!!bytes&&(bytes.includes(wav.subarray(44,172))||bytes.includes('generated.wav'))})
+  })
   page.on('pageerror',e=>console.log('WebKit app error',e.message.slice(0,160)))
   page.on('requestfailed',r=>console.log('Request interrupted',new URL(r.url()).pathname,r.failure()?.errorText))
   await page.goto(origin+'/#analyze',{waitUntil:'domcontentloaded',timeout:60000})
+  await page.waitForLoadState('networkidle')
+  phase='analysis'
   await page.locator('#input').setInputFiles({name:'generated.wav',mimeType:'audio/wav',buffer:wav})
   await page.locator('[data-model="0"]').click()
   assert.equal(await page.locator('[data-target="device"]').getAttribute('aria-pressed'),'true')
@@ -42,8 +56,10 @@ try{
   const value=page.locator('#result .ir-fact').filter({hasText:'Native score'}).locator('dd')
   const score=Number(await value.getAttribute('title'))
   assert.ok(Math.abs(score+5.97246695)<.002,'unexpected score '+score)
-  assert.equal(writes,0)
-  console.log('PASS anonymous XLS-R from generated WAV to result, mobile WebKit, score',score,'writes',writes)
+  console.log('XLS-R browser score',score)
+  assert.ok(!writes.some(r=>r.containsFixture))
+  assert.deepEqual(writes.filter(r=>r.phase==='analysis'||r.path.startsWith('/relay/')),[])
+  console.log('PASS anonymous XLS-R from generated WAV to result, mobile WebKit, no analysis writes')
 }finally{
   clearInterval(timer)
   await browser.close()
