@@ -20,7 +20,8 @@ const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replac
 const names=['XLS-R','CRNN','SVM','RawNet2'], ids=names.map(n=>'V4_Multi_'+n.replace('-',''))
 const info=['Multilingual transformer','Convolutional recurrent network','Support vector machine','Raw waveform network']
 const modes=['Single file','Compare models','Batch'], symbols=['wave','compare','layers']
-let page,model=0,mode=0,files=[],job=null,report=null,log=[],message='',urls=[],generation=0,system=null,online=null
+let onDevice=true,progressText=""
+let page,model=2,mode=0,files=[],job=null,report=null,log=[],message='',urls=[],generation=0,system=null,online=null
 
 function theme(light){
  document.body.classList.toggle('light',light)
@@ -48,6 +49,8 @@ function art(){
 const mesh=art()
 function head(title,sub){return `<div class="hero">${mesh}<div><h1>${title}</h1><p>${sub}</p></div></div>`}
 const raw=d=>`<details><summary>Source data</summary><pre>${esc(JSON.stringify(d,null,2))}</pre></details>`
+function expectedIds(r){return r.processing==='browser' ? ids.slice(1) : ids}
+function sourceLabel(r){return r.processing==='browser'?'This device':r.source?'Saved example':'Model PC'}
 function reset(){report=null;message=''}
 function paint(){
  generation++
@@ -70,26 +73,39 @@ function paint(){
  ${files.map((f,i)=>{const url=URL.createObjectURL(f);urls.push(url);return `<div class="file"><div class="row"><strong>${esc(f.name)}</strong><small class="file-stats">${(f.size/1048576).toFixed(2)} MiB</small><button ${lock} data-remove="${i}" aria-label="Remove ${esc(f.name)}">${icon('close')}</button></div><audio preload="metadata" controls src="${url}"></audio><small></small></div>`}).join('')}
  <button class="record-input" id="record" ${lock}>${icon('mic')} Record voice <small>60 s max</small></button>
  <div class="hint">Up to 25 MiB and 60 seconds per file. MP4 uses audio only. Compression may affect detection.</div></section>
- <section><div class="row"><h2>Detection model${compare?'s':''}</h2><small>${compare?'All four':'Choose one'}</small></div>
- <div class="models">${names.map((n,i)=>`<button data-model="${i}" aria-pressed="${compare||model===i}" ${compare?'disabled':lock}>${icon(['wave','net','svm','pulse'][i])}<span><strong>${n}</strong><small>${info[i]}</small></span><b>${compare||model===i?icon('check'):''}</b></button>`).join('')}</div>
- <button id="run" class="primary" ${job||!files.length?'disabled':''}>${job?'Analyzing… <span id="timer"></span>':['Analyze audio','Compare all models','Analyze batch'][mode]+icon('arrow')}</button>
+ <section>
+ <div class="target" role="group" aria-label="Processing location">
+ <button data-target="device" aria-pressed="${onDevice}" ${lock}>This device</button>
+ <button data-target="pc" aria-pressed="${!onDevice}" ${lock}>Model PC</button>
+ </div>
+ <div class="row"><h2>Detection model${compare?'s':''}</h2><small>${compare?(onDevice?'All three':'All four'):'Choose one'}</small></div>
+ <div class="models">${names.map((n,i)=>onDevice&&i===0?'':`<button data-model="${i}" aria-pressed="${compare||model===i}" ${compare?'disabled':lock}>${icon(['wave','net','svm','pulse'][i])}<span><strong>${n}</strong><small>${info[i]}</small></span><b>${compare||model===i?icon('check'):''}</b></button>`).join('')}</div>
+ ${onDevice?'<p class="device-hint">Audio stays on this device. For XLS-R, switch to Model PC.</p>':''}
+ <button id="run" class="primary" ${job||!files.length?'disabled':''}>${job?'Analyzing… <span id="timer"></span>':['Analyze audio',onDevice?'Compare three models':'Compare all models','Analyze batch'][mode]+icon('arrow')}</button>
  </section></div>
  <div class="privacy">${icon('shield')} <span id="bridge"></span></div>
- <div role="alert" id="error">${esc(message)}</div><div id="result" aria-live="polite">${job?'<div class="processing"><span class="scan"></span>Waiting for the connected PC. You can browse other sections while it runs.</div>':report?result(report):''}</div><div id="exports"></div>
+ <div role="alert" id="error">${esc(message)}</div><div id="result" aria-live="polite">${job?'<div class="processing"><span class="scan"></span><span id="progressText">'+esc(progressText)+'</span></div>':report?result(report):''}</div><div id="exports"></div>
  <footer>Research prototype · Model scores are uncalibrated. <a href="#research/limitations">Read limitations</a></footer>`
+ main.querySelectorAll('[data-target]').forEach(b=>b.onclick=()=>{
+   if(job || onDevice===(b.dataset.target==='device'))return
+   onDevice=b.dataset.target==='device'
+   if(onDevice&&model===0)model=2
+   reset();paint()
+   main.querySelector('[data-target="'+b.dataset.target+'"]').focus({preventScroll:true})
+ })
  main.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{
  const next=+b.dataset.mode
  if(next===mode)return
  if(files.length>1&&next!==2){$('error').textContent='Remove extra recordings before switching to a single recording.';return}
  mode=next;reset();paint()})
- main.querySelectorAll('[data-model]').forEach(b=>b.onclick=()=>{model=+b.dataset.model;reset();paint();main.querySelectorAll('[data-model]')[model].focus({preventScroll:true})})
+ main.querySelectorAll('[data-model]').forEach(b=>b.onclick=()=>{model=+b.dataset.model;reset();paint();main.querySelector('[data-model="'+model+'"]').focus({preventScroll:true})})
  main.querySelectorAll('[data-remove]').forEach(b=>b.onclick=()=>{files.splice(+b.dataset.remove,1);reset();paint()})
  main.querySelectorAll('audio').forEach(a=>{
  a.onloadedmetadata=()=>{
    const detail=a.parentElement.querySelector('.file-stats')
    if(detail&&Number.isFinite(a.duration))detail.textContent=detail.textContent.split(' · ')[0]+' · '+a.duration.toFixed(1)+' s'
    if(a.duration>60)a.nextElementSibling.textContent='Over 60 seconds. Trim this recording before analysis.'}
- a.onerror=()=>a.nextElementSibling.textContent='Preview unavailable. The server will check the file.'
+ a.onerror=()=>a.nextElementSibling.textContent='Audio preview unavailable in this browser.'
  })
  const drop=$('drop')
  drop.onclick=()=>$('input').click()
@@ -97,7 +113,7 @@ function paint(){
  drop.ondragover=e=>{e.preventDefault();if(!job)drop.classList.add('drag')}
  drop.ondragleave=()=>drop.classList.remove('drag')
  drop.ondrop=e=>{e.preventDefault();drop.classList.remove('drag');choose([...e.dataTransfer.files])}
- $('run').onclick=()=>{if(!online){location.hash='system';return}run()}
+ $('run').onclick=()=>{if(!onDevice&&!online){location.hash='system';return}run()}
  updateLink()
  $('record').onclick=()=>openMic()
  if(report)reportActions(report,$('exports'))
@@ -117,14 +133,17 @@ setInterval(()=>{if(job&&$('timer'))$('timer').textContent=Math.floor((Date.now(
 async function run(){
  if(job||activeMic||!files.length)return
  if([...main.querySelectorAll('audio')].some(a=>Number.isFinite(a.duration)&&a.duration>60.05)){$('error').textContent='Trim recordings to 60 seconds or less.';return}
- reset();job=Date.now();paint()
+ reset();job=Date.now()
+ const progress = text=>{progressText=text;if($('progressText'))$('progressText').textContent=text}
+ progress(onDevice?'Preparing audio on this device…':'Waiting for the connected PC…')
+ paint()
  const form=new FormData()
  files.forEach(f=>form.append(mode===2?'files':'file',f))
  if(mode!==1)form.append('model',ids[model])
  try{
- const data=await voiceLink.predict(form,mode,model,files)
+ const data=onDevice ? await deviceAnalysis.run(files,mode,names[model],progress) : await voiceLink.predict(form,mode,model,files)
  if(!(data.predictions?.length||data.results?.length))throw Error(data.error?.message||data.error||'No predictions returned. Check the recording and try again.')
- report={time:new Date().toISOString(),mode:modes[mode],files:files.map(f=>f.name),seconds:(Date.now()-job)/1000,data}
+ report={time:new Date().toISOString(),processing:onDevice?'browser':'pc',mode:modes[mode],files:files.map(f=>f.name),seconds:(Date.now()-job)/1000,data}
  log.unshift(report);log.length=Math.min(20,log.length)
  }catch(e){message=explain(e)}
  finally{
@@ -181,14 +200,15 @@ function result(r){
  const first=rows[0].p
  const count=k=>rows.filter(x=>x.k===k).length
  const human=count('human'),machine=count('machine'),valid=human+machine
- const complete=multi?ids.every(id=>rows.some(x=>x.p?.Model===id))&&rows.length===ids.length&&valid===ids.length:false
+ const expected=expectedIds(r)
+ const complete=multi?expected.every(id=>rows.some(x=>x.p?.Model===id))&&rows.length===expected.length&&valid===expected.length:false
  let tone=rows[0].k
  let verdict=tone==='human'?'Likely genuine':tone==='machine'?'Likely synthetic':tone==='failed'?'Analysis failed':'Inconclusive'
  let sub=valid?name(first)+' classified this recording as '+label(first)+' speech.':rows[0].err||'The model returned an unrecognized label.'
  if(multi){
    tone=human&&machine?'mixed':complete?rows[0].k:count('failed')===rows.length?'failed':'unknown'
-   verdict=tone==='mixed'?'Models disagree':complete?'All four models agree':tone==='failed'?'Comparison failed':'Partial comparison'
-   sub=complete?'All four models classified this recording as '+label(first)+' speech.':
+   verdict=tone==='mixed'?'Models disagree':complete?(expected.length===3?'All three models agree':'All four models agree'):tone==='failed'?'Comparison failed':'Partial comparison'
+   sub=complete?(expected.length===3?'All three models':'All four models')+' classified this recording as '+label(first)+' speech.':
      valid?human+' genuine and '+machine+' synthetic predictions. Review each model below.':'No recognized prediction was returned.'
  }
  if(batch){
@@ -220,7 +240,7 @@ function result(r){
  const stats=!multi&&!batch?
    fact('chip','Detection model',name(first))+fact('pulse','Native score',score(first),first?.Native_Score)+fact('meter','Score type',type(first))+fact('clock','Analysis time',elapsed):
    fact(batch?'layers':'compare',batch?'Recordings':'Models returned',batch?r.files.length:new Set(rows.map(x=>x.p?.Model).filter(Boolean)).size)+
-   fact('clock','Analysis time',elapsed)+fact('chip','Processing','Model PC')
+   fact('clock','Analysis time',elapsed)+fact('chip','Processing',sourceLabel(r))
  const listing=batch||multi?`<div class="ir-list">
   <h3>${batch?'File results':'Model results'}</h3>
   ${rows.map(x=>`<div class="ir-line">
@@ -247,7 +267,7 @@ function result(r){
    return `<p><b>${esc(name(p))}</b> · ${esc(info[ids.indexOf(id)]||id)} · ${esc(type(p))}</p>`
   }).join('')}<p>Scores use model-specific scales. The display rounds scores to four decimal places where possible. Source data retains the original values.</p></div></details>`
  const reportHTML=`<section class="ivgr ir-${tone}" aria-label="Voice authenticity report">
-  <div class="ir-top"><div class="ir-title">${svg('wave')}<div><h2>Voice authenticity report</h2><small>${esc(r.mode)} · ${esc(when)}</small></div></div>
+  <div class="ir-top"><div class="ir-title">${svg('wave')}<div><h2>Voice authenticity report</h2><small>${esc(r.mode)} · ${sourceLabel(r)} · ${esc(when)}</small></div></div>
    <div class="ir-actions"><button type="button" id="save">${svg('download')} Save JSON</button><button type="button" class="ir-print" title="Use Save as PDF in the print dialog">${svg('print')} Print / PDF</button></div></div>
   <div class="ir-summary"><div class="ir-call"><div class="ir-seal">${svg(crest)}</div>
    <div><span class="ir-kicker">${batch?'Batch summary':multi?'Model agreement':'Model prediction'}</span>
@@ -477,7 +497,7 @@ function fileOutcomes(r){
   let outcome='Unclassified'
   if(!row||row.success===false||!predictions.length)outcome='Failed'
   else if(labels.includes('genuine')&&labels.includes('synthetic'))outcome='Mixed'
-  else if(r.mode===modes[1]&&(!ids.every(id=>predictions.some(p=>p?.Model===id))||predictions.length!==ids.length))outcome='Incomplete'
+  else if(r.mode===modes[1]&&(!expectedIds(r).every(id=>predictions.some(p=>p?.Model===id))||predictions.length!==expectedIds(r).length))outcome='Incomplete'
   else if(labels.every(l=>l==='genuine'))outcome='Genuine'
   else if(labels.every(l=>l==='synthetic'))outcome='Synthetic'
   return {file,i,outcome,predictions,error:row?.error?.message||row?.error||(!row?'No result returned':'')}
@@ -498,12 +518,12 @@ function csvText(value){
  return '"'+s.replaceAll('"','""')+'"'
 }
 function exportData(reports){
- const fields=['Time UTC','Mode','File number','Filename','File outcome','Model','Label','Native score','Score type','Report seconds','Error']
+ const fields=['Time UTC','Mode','File number','Filename','File outcome','Model','Label','Native score','Score type','Report seconds','Error','Processing']
  const lines=[fields]
  for(const r of reports){
   for(const entry of fileOutcomes(r)){
    for(const p of entry.predictions.length?entry.predictions:[{}]){
-    lines.push([r.time,r.mode,entry.i+1,entry.file,entry.outcome,p?.Model,p?.Label,p?.Native_Score,p?.Score_Type,r.seconds,entry.error])
+    lines.push([r.time,r.mode,entry.i+1,entry.file,entry.outcome,p?.Model,p?.Label,p?.Native_Score,p?.Score_Type,r.seconds,entry.error,sourceLabel(r)])
    }
   }
  }
@@ -531,15 +551,15 @@ function recordLine(r){
  const date=new Date(r.time).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})
  return `<a class="runline" href="#history/${encodeURIComponent(r.time)}">
   ${icon(symbols[modes.indexOf(r.mode)]||'wave')}<span><b>${esc(r.files[0])}${a.length>1?' +'+(a.length-1):''}</b>
-   <small>${esc(r.mode)} · ${esc(date)} · ${r.seconds.toFixed(1)} s</small></span>
+   <small>${esc(r.mode)} · ${sourceLabel(r)} · ${esc(date)} · ${r.seconds.toFixed(1)} s</small></span>
   <strong class="${color}">${esc(outcome)}</strong></a>`
 }
 function registry(){
  return ids.map((id,i)=>{
   
-  const found=online
+  const found=online||i!==0
   return `<div class="engine">${icon(['wave','net','svm','pulse'][i])}<span><b>${names[i]}</b><small>${info[i]}</small></span>
-   <small class="${found?'good':'warn'}">${found?'Ready':'On PC'}</small></div>`
+   <small class="${found?'good':'warn'}">${i!==0?'Device':online?'PC ready':'Needs PC'}</small></div>`
  }).join('')
 }
 function dashboard(){
@@ -548,7 +568,7 @@ function dashboard(){
   <div class="welcome">${mesh}
    <div class="eyeline">${icon('shield')} IndicVoiceGuard · Voice analysis</div>
    <h1>Voice dashboard</h1>
-   <p>Check speech with four detection models or explore the research behind them.</p>
+   <p>Run three models in your browser, or connect your PC to include XLS-R.</p>
    <div class="welcome-cta"><a class="launch" href="#analyze">${icon('wave')} ${job?'View analysis':'Analyze audio'} </a>
    <button id="homeRecord" ${job?'disabled':''}>${icon('mic')} Record voice</button></div>
   </div>

@@ -6,7 +6,7 @@ async function health(){
  try{online=!!(await voiceLink.status()).online}
  catch{online=false}
  checking=false
- $('status').textContent=online?(voiceLink.busy?'Busy':'Connected'):'Connect PC'
+ $('status').textContent=online?(voiceLink.busy?'Busy':'Connected'):'On device'
  $('status').className=online?'ok':'link'
  if(page==='system'&&(!$('pairCode')||!$('pairCode').value&&document.activeElement!==$('pairCode'))&&(previous!==online||!$('station')||voiceLink.active))showSystem()
  if($('engines'))$('engines').innerHTML=registry()
@@ -16,6 +16,10 @@ function explain(e){return e.name==='TimeoutError'||e instanceof TypeError?'Conn
 function updateLink(){
  const el=$('bridge')
  if(!el)return
+ if(onDevice){
+   el.textContent='This browser analyzes the middle two seconds. It downloads the selected models on first use. Browser decoding can change scores.'
+   return
+ }
  el.textContent=online?(voiceLink.active?'This computer will process your recording locally.':'Your browser encrypts audio before sending it to your connected PC through the private relay.'):'Connect your PC to run the four detection models. You can select a file or record here first.'
  const button=$('run')
  if(!job&&button){
@@ -25,7 +29,7 @@ function updateLink(){
 }
 function showSystem(){
  const here=voiceLink.active
- const ready=`<p>${here?'Keep this tab and the connector window open. You can now use the same site on other devices signed in to this account.':'This device can send recordings to your computer for analysis. Keep the connector and its browser tab open there.'}</p>
+ const ready=`<p>Choose Model PC under Analyze to use all four models.</p><p>${here?'Keep this tab and the connector window open. You can now use the same site on other devices signed in to this account.':'This device can send recordings to your computer for analysis. Keep the connector and its browser tab open there.'}</p>
    <div class="shortcuts"><a href="#analyze" class="action">Analyze audio</a>${here?`<button id="unlink" ${voiceLink.busy||job?'disabled':''}>Disconnect</button>`:''}</div>`
  const setup=`<p>Use the Windows computer with IndicVoiceGuard installed on drive E.</p>
    <ol class="instructions"><li>Download and extract the Windows connector.</li>
@@ -36,7 +40,7 @@ function showSystem(){
     <div class="pairInput"><input id="pairCode" type="password" autocomplete="off" maxlength="28" placeholder="20 characters" required><button class="action">Connect this PC</button></div>
     <p id="pairError" role="alert">${esc(voiceLink.warning)}</p></form>
     <p>Leave both windows open and keep the PC awake. Open this link on your phone or laptop with the same account.</p>`
- main.innerHTML=head('Model connection','Run the four detection models on your Windows computer.')+`
+ main.innerHTML=head('Model connection','CRNN, SVM and RawNet2 work in your browser. Connect a Windows PC for XLS-R and the original four-model comparison.')+`
  <div class="station" id="station"><section>
    <div class="row"><h2>${here?'This PC is connected':online?'Your PC is connected':'Connect your model PC'}</h2>
      <button id="refresh" class="link">Refresh</button></div>
@@ -54,6 +58,7 @@ function showSystem(){
    try{
     await voiceLink.connect($('pairCode').value)
     if(page==='system')showSystem()
+    if(!job){onDevice=false;reset()}
     notice('Model PC connected.')
    }catch(e){if($('pairError'))$('pairError').textContent=e.message}
    finally{b.disabled=false;b.textContent='Connect this PC'}

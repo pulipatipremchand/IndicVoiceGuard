@@ -89,6 +89,15 @@ export default {
   if(url.pathname.startsWith('/relay/')){
    try{return await relay(request,env,url)}catch{return fail('Model relay error. Refresh your connection.',503)}
   }
+  if(url.pathname.startsWith('/weights/')){
+   if(!request.headers.get('oai-authenticated-user-id'))return fail('Sign in to load this model.',401)
+   if(request.method!=='GET')return fail('Method unavailable.',405)
+   const pack=FILES[url.pathname]
+   if(!Array.isArray(pack))return fail('Model unavailable.',404)
+   const bytes = typeof Uint8Array.fromBase64==='function' ? Uint8Array.fromBase64(pack[1]) : decodeBytes(pack[1])
+   return new Response(bytes,{headers:{'Content-Type':pack[0],'Cache-Control':'private, no-store',
+     'Cross-Origin-Resource-Policy':'same-origin','X-Content-Type-Options':'nosniff'}})
+  }
   const item=FILES[url.pathname==='/'?'/index.html':url.pathname]
   if(!Array.isArray(item))return new Response('Not found',{status:404})
   const [type,source]=item
@@ -99,3 +108,10 @@ export default {
  }
 }
 
+
+function decodeBytes(encoded){
+ const text=atob(encoded)
+ const bytes=new Uint8Array(text.length)
+ for(let i=0;i<bytes.length;i++)bytes[i]=text.charCodeAt(i)
+ return bytes
+}

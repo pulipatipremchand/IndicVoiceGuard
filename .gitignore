@@ -3,3 +3,10 @@ __pycache__/
 *.pyc
 .env*
 node_modules/
+
+packs/
+*.ivg
+*.safetensors
+*.joblib
+*.pth
+*.npy
