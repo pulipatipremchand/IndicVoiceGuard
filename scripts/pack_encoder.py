@@ -64,6 +64,10 @@ def pack(path, directory, bits):
 
     def layer(label, key, matrix=False):
         weight = data[key+'.weight']
+        # PyTorch stores kernels [out, channel, time], the browser extracts
+        # contiguous time-major input windows [time, channel].
+        if matrix and weight.ndim == 3:
+            weight = weight.transpose(0, 2, 1)
         w[label+('.matrix' if matrix else '.weight')] = weight.reshape(len(weight), -1) if matrix else weight
         w[label+'.bias'] = data[key+'.bias']
 
