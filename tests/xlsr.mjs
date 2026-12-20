@@ -34,9 +34,9 @@ globalThis.fetch=async (path,opts)=>{
 }
 await assert.rejects(newLoader(()=>{}),/version/)
 corrupt=false
-const load=await newLoader(()=>{})
-await assert.rejects(load(0),/verification/)
-assert.ok(hits>1)
+const load=await newLoader(()=>{},async()=>{})
+await assert.rejects(load(0),/Incomplete transfer/)
+assert.equal(hits,6)
 const mat=await matrixEngine()
 for(const [m,k,n] of [[7,5,32],[5,1024,64],[2,8192,64]]){
   const a=Float32Array.from({length:m*k},(_,i)=>Math.sin(i*.123))

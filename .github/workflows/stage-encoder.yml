@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'tests/hosted.mjs'
+      - 'tests/mobile-webkit.mjs'
 permissions:
   contents: read
 jobs:
@@ -21,3 +22,20 @@ jobs:
           node-version: '24'
       - name: Verify anonymous model downloads and the browser engine
         run: node tests/hosted.mjs
+  webkit:
+    if: github.repository == 'pulipatipremchand/IndicVoiceGuard' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install test browser
+        run: |
+          npm install --no-save --no-package-lock --ignore-scripts playwright@1.56.1
+          npx playwright install --with-deps webkit
+      - name: Test the published page with a generated WAV and a mobile viewport
+        run: node tests/mobile-webkit.mjs

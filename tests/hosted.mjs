@@ -3,12 +3,19 @@
 import assert from 'node:assert/strict'
 const host='https://indicvoiceguard.humbledingo33.chatgpt.site'
 const download=globalThis.fetch
-let chunks=0,total=0,result
+let chunks=0,total=0,result,interrupted=0,sections=0
 globalThis.fetch=async(path,options)=>{
   assert.equal(options.credentials,'omit')
   assert.equal(options.method??'GET','GET')
   assert.equal(options.body,undefined)
-  assert.match(path,/^\/(encoder\.json|encoder\/[a-f0-9]{64}|weights\/(XLSR|SVM|CRNN|RawNet2)\.ivg)$/)
+  assert.match(path,/^\/(encoder\.json|encoder\/[a-f0-9]{64}(?:\/[0-6])?|weights\/(XLSR|SVM|CRNN|RawNet2)\.ivg)$/)
+  // Force the first whole part to fail twice. Real section requests must
+  // then reconstruct the same model, verified by its digest and final score.
+  if(/^\/encoder\/[a-f0-9]{64}$/.test(path)&&interrupted<2){
+    interrupted++
+    throw new TypeError('simulated interruption')
+  }
+  if(/\/[0-6]$/.test(path))sections++
   const r=await download(host+path,{redirect:'error',credentials:'omit',signal:AbortSignal.timeout(120000)})
   assert.equal(r.status,200,path+' returned '+r.status)
   if(path.startsWith('/encoder/'))chunks++
@@ -27,5 +34,8 @@ for (const [i,p] of result.predictions.entries()) {
   console.log(p.Model,p.Native_Score)
   assert.ok(Math.abs(expected[i]-p.Native_Score)<.002)
 }
-assert.ok(chunks>0)
+assert.ok(chunks>=101)
+assert.equal(interrupted,2)
+assert.ok(sections>=7)
+console.log('PASS real 1 MiB recovery responses',sections)
 console.log('PASS four browser scores, verified parts',chunks,'reported bytes',total,'elapsed seconds',(Date.now()-start)/1000)

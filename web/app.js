@@ -83,13 +83,13 @@ function paint(){
  <div class="row"><h2>Detection model${compare?'s':''}</h2><small>${compare?(four?'All four':'All three'):'Choose one'}</small></div>
  <div class="models">${names.map((n,i)=>compare&&!four&&i===0?'':`<button data-model="${i}" aria-pressed="${compare||model===i}" ${compare?'disabled':lock}>${icon(['wave','net','svm','pulse'][i])}<span><strong>${n}</strong><small>${info[i]}</small></span><b>${compare||model===i?icon('check'):''}</b></button>`).join('')}</div>
  ${onDevice&&compare?`<label class="include-x"><input type="checkbox" id="includeXlsr" ${includeXlsr?'checked':''} ${lock}> Include XLS-R · 634 MB</label>`:''}
- ${onDevice?`<p class="device-hint">${usingXlsr?'XLS-R downloads about 634 MB on first use. Use Wi-Fi and keep this tab open. Your browser may cache model files.':'Audio stays on this device.'}</p>`:''}
+ ${onDevice?`<p class="device-hint">${usingXlsr?'XLS-R downloads about 634 MB on first use. Keep this tab open. If a transfer stops, Retry reuses verified parts saved by your browser.':'Audio stays on this device.'}</p>`:''}
  ${usingXlsr?'<p class="device-hint">Optimized 16-bit encoder. Scores can differ from the full-precision PC model. <a class="link" href="/xlsr-license.txt" target="_blank" rel="noopener">Model license</a></p>':''}
  <button id="run" class="primary" ${job||!files.length?'disabled':''}>${job?'Analyzing… <span id="timer"></span>':['Analyze audio',four?'Compare all models':'Compare three models','Analyze batch'][mode]+icon('arrow')}</button>
  ${job&&usingXlsr?'<button id="stopX" class="link">Stop analysis</button>':''}
  </section></div>
  <div class="privacy">${icon('shield')} <span id="bridge"></span></div>
- <div role="alert" id="error">${esc(message)}</div><div id="result" aria-live="polite">${job?'<div class="processing"><span class="scan"></span><span id="progressText">'+esc(progressText)+'</span></div>':report?result(report):''}</div><div id="exports"></div>
+ <div role="alert" id="error">${esc(message)}${!job&&onDevice&&files.length&&message.includes('Tap Retry')?'<button class="action" id="retryDownload">Retry</button>':''}</div><div id="result" aria-live="polite">${job?'<div class="processing"><span class="scan"></span><span id="progressText">'+esc(progressText)+'</span></div>':report?result(report):''}</div><div id="exports"></div>
  <footer>Research prototype · Model scores are uncalibrated. <a href="#research/limitations">Read limitations</a></footer>`
  main.querySelectorAll('[data-target]').forEach(b=>b.onclick=()=>{
    if(job || onDevice===(b.dataset.target==='device'))return
@@ -113,6 +113,7 @@ function paint(){
  a.onerror=()=>a.nextElementSibling.textContent='Audio preview unavailable in this browser.'
  })
  if($('includeXlsr'))$('includeXlsr').onchange=e=>{includeXlsr=e.target.checked;reset();paint();$('includeXlsr').focus({preventScroll:true})}
+ if($('retryDownload'))$('retryDownload').onclick=run
  if($('stopX'))$('stopX').onclick=()=>deviceAnalysis.stop()
  const drop=$('drop')
  drop.onclick=()=>$('input').click()
@@ -140,7 +141,7 @@ setInterval(()=>{if(job&&$('timer'))$('timer').textContent=Math.floor((Date.now(
 async function run(){
  if(job||activeMic||!files.length)return
  if([...main.querySelectorAll('audio')].some(a=>Number.isFinite(a.duration)&&a.duration>60.05)){$('error').textContent='Trim recordings to 60 seconds or less.';return}
- reset();job=Date.now()
+ reset();job=Date.now();$('notice').hidden=true
  const progress = text=>{progressText=text;if($('progressText'))$('progressText').textContent=text}
  progress(onDevice?'Preparing audio on this device…':'Waiting for the connected PC…')
  paint()
@@ -158,7 +159,7 @@ async function run(){
   if(page==='analyze'){paint();$(message?'error':'result').scrollIntoView({block:'nearest'})}
   else if(page==='history'||page==='dashboard')paint()
   const review=report&&fileOutcomes(report).some(x=>['Failed','Incomplete','Unclassified'].includes(x.outcome))
-  notice(message||(review?'Report ready. Some files need review.':'Analysis report ready.'),!!message||!!review)
+  if(!message||page!=='analyze')notice(message||(review?'Report ready. Some files need review.':'Analysis report ready.'),!!message||!!review)
   health()
  }
 }

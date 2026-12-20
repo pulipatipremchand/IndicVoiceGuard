@@ -35,7 +35,7 @@ function kernel() {
     ...section(10,[1,...u(body.length),...body])])
 }
 
-export async function matrixEngine(){
+export async function matrixEngine(half){
   let core
   try { core=(await WebAssembly.instantiate(kernel())).instance.exports }
   catch {throw Error('XLS-R needs WebAssembly SIMD. Try a recent browser or Model PC.')}
@@ -49,7 +49,9 @@ export async function matrixEngine(){
     const mem=new Float32Array(core.mem.buffer)
     mem.set(a)
     mem.fill(0,a.length,start)
-    mem.set(weights,start)
+    if(weights instanceof Uint16Array){
+      for(let i=0;i<weights.length;i++)mem[start+i]=half[weights[i]]
+    }else mem.set(weights,start)
     core.mul(0,4*start,4*out,m,k,n)
     const y=mem.slice(out,out+rows*n)
     for(let i=0;i<y.length;i+=n)for(let j=0;j<n;j++) y[i+j]+=bias[j]

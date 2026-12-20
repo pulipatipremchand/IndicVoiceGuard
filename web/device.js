@@ -41,7 +41,7 @@ const deviceAnalysis = (() => {
   function predict(samples, models, progress) {
     return new Promise((resolve,reject)=>{
       clearTimeout(idle)
-      worker ??= new Worker('./predict-worker.js',{type:'module'})
+      worker ??= new Worker('./predict-worker.js?v=424mobile',{type:'module'})
       const timer = setTimeout(()=>{cancel=null;release();reject(Error('Analysis timed out. Retry with a single recording.'))},models.includes('XLS-R')?1200000:180000)
       cancel=()=>{clearTimeout(timer);cancel=null;release();reject(Error('Analysis stopped. Verified model downloads can be reused.'))}
       worker.onerror = () => {
@@ -54,7 +54,7 @@ const deviceAnalysis = (() => {
         cancel=null
         clearTimeout(timer)
         idle = setTimeout(release,300000)
-        if (data.error) reject(Error(data.error))
+        if (data.error) {release();reject(Error(data.error))}
         else resolve(data)
       }
       worker.postMessage({samples,models},[samples.buffer])

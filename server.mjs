@@ -90,14 +90,22 @@ export default {
  async fetch(request,env){
   const url=new URL(request.url)
   if(url.pathname.startsWith('/encoder/')){
-    const hash=url.pathname.slice(9)
-    if(!Object.hasOwn(CHUNKS,hash))return fail('Unknown encoder part.',404)
+    // Fixed 1 MiB recovery sections keep retries bounded and cacheable.
+    const match=/^\/encoder\/([a-f0-9]{64})(?:\/([0-6]))?$/.exec(url.pathname)
+    const hash=match?.[1]
+    if(!hash||!Object.hasOwn(CHUNKS,hash))return fail('Unknown encoder part.',404)
+    const total=CHUNKS[hash]
+    const offset=Number(match[2]||0)*1048576
+    if(offset>=total)return fail('Unknown encoder section.',404)
+    const range=match[2]===undefined?null:{offset,length:Math.min(total-offset,1048576)}
     const key='encoder/v1/'+hash
     const bucket=env.BUCKET
     if(!bucket)return fail('Encoder storage unavailable.',503)
     if(request.method!=='GET')return fail('Method unavailable.',405)
-    const part=await bucket.get(key)
-    if(!part||part.size!==CHUNKS[hash])return fail('Encoder part unavailable.',503)
+    let part
+    try{part=await bucket.get(key,range?{range}:undefined)}
+    catch{return fail('Storage temporarily unavailable.',503)}
+    if(!part||(part.size!==total&&(!range||part.size!==range.length)))return fail('Encoder part unavailable.',503)
     return new Response(part.body,{headers:{
       'Content-Type':'application/octet-stream','X-Content-Type-Options':'nosniff',
       'Cross-Origin-Resource-Policy':'same-origin','Cache-Control':'public, max-age=31536000, immutable'

@@ -1,7 +1,7 @@
 import {matrixEngine} from './simd.js'
 
 const F=Float32Array
-const half=F.from({length:65536},(_,i)=>{
+export const half=F.from({length:65536},(_,i)=>{
   const e=(i>>10)&31,m=i&1023
   return (i&32768?-1:1)*(e===0?m*2**-24:e===31?NaN:(1+m/1024)*2**(e-15))
 })
@@ -15,14 +15,16 @@ function unpackLayer(buffer){
   for(const [key,[offset,len,kind]] of Object.entries(desc)){
     const at=start+offset
     if(kind==='f32'){dict[key]=new F(buffer,at,len);continue}
+    if(kind==='f16'){
+      // Expand directly into Wasm memory when this matrix is used.
+      dict[key]=new Uint16Array(buffer,at,len)
+      continue
+    }
     const out=dict[key]=new F(len)
     if(kind==='q8'){
       const data=new Int8Array(buffer,at,len), scales=new F(buffer,at+len,len/64)
       for(let i=0;i<len;i+=1024)for(let j=0;j<1024;j++)
         out[i+j]=data[i+j]*scales[(i>>6)+(j&15)]
-    } else if(kind==='f16'){
-      const v=new Uint16Array(buffer,at,len)
-      for(let i=0;i<len;i++)out[i]=half[v[i]]
     } else throw Error('Invalid encoder format.')
   }
   return dict
@@ -69,9 +71,17 @@ function features(mat,w,z,trace){
   const kernels=[10,3,3,3,3,2,2]
   for(let i=0;i<7;i++){
     const d=i?512:1, k=kernels[i]*d, step=(i?2:5)*d, rows=1+Math.floor((x.length-k)/step)
-    const patches=new F(rows*k)
-    for(let t=0;t<rows;t++)patches.set(x.subarray(t*step,t*step+k),t*k)
-    x=gelu(normalize(linear(mat,w,'c'+i,patches),w,'n'+i))
+    const block=256, patches=new F(Math.min(rows,block)*k)
+    const output=new F(rows*512)
+    for(let start=0;start<rows;start+=block){
+      const count=Math.min(block,rows-start)
+      for(let t=0;t<count;t++){
+        const at=(t+start)*step
+        patches.set(x.subarray(at,at+k),t*k)
+      }
+      output.set(linear(mat,w,'c'+i,patches.subarray(0,count*k)),start*512)
+    }
+    x=gelu(normalize(output,w,'n'+i))
     trace?.(x)
   }
   return linear(mat,w,'proj',normalize(x,w,'norm'))
@@ -119,7 +129,7 @@ function attention(mat,w,h){
 
 export async function encode(z,load,trace){
   if(z.length!==32000)throw Error('Expected two seconds at 16 kHz.')
-  const mat=await matrixEngine()
+  const mat=await matrixEngine(half)
   let h=features(mat,unpackLayer(await load(0)),z,trace)
   trace?.(h)
   let pos=unpackLayer(await load(1))

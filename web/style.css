@@ -523,3 +523,6 @@ body.light .welcome .art{filter:brightness(.76) saturate(1.4)}
 .include-x input{width:1.2rem;height:1.2rem;flex-shrink:0;accent-color:#a7bb64}
 #stopX{display:block;margin:1rem auto 0}
 .device-hint a{text-decoration:underline;color:inherit}
+
+#retryDownload{display:flex;margin-top:12px;min-height:44px}
+#progressText{min-width:0;flex:1 1 12rem;overflow-wrap:anywhere}

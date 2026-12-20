@@ -1,3 +1,5 @@
+import {newLoader,loadWeights} from './xload.js'
+import {encode,xlsrScore} from './xlsr.js'
 import {classify, segment, unpack} from './inference.js'
 
 const digests = {
@@ -7,19 +9,12 @@ const digests = {
   RawNet2:'b95eceda0be1592419230194a7fca1f4ac14ea1d84116ace33d10757b9d1f6ab'
 }
 const loaded = new Map()
+const progress=text=>self.postMessage({progress:text})
 async function weights(name) {
-  if (!Object.hasOwn(digests,name)) throw Error('Choose a supported device model.')
+  if (!Object.prototype.hasOwnProperty.call(digests,name)) throw Error('Choose a supported device model.')
   if (!loaded.has(name)) {
-    const r = await fetch('/weights/'+name+'.ivg',{cache:'no-store',mode:'same-origin',credentials:'omit',redirect:'error'})
-    if (!r.ok || !r.headers.get('content-type')?.includes('application/octet-stream')) {
-      throw Error('Model unavailable. Reload the site and try again or use your model PC.')
-    }
-    const blob = await r.arrayBuffer()
-    const sha = new Uint8Array(await crypto.subtle.digest('SHA-256',blob))
-    if (Array.from(sha,v=>v.toString(16).padStart(2,'0')).join('') !== digests[name]) {
-      throw Error('The model failed its integrity check. Reload and try again.')
-    }
-    loaded.set(name, unpack(blob))
+    const blob=await loadWeights(name,digests[name],progress)
+    loaded.set(name,unpack(blob))
   }
   return [name,loaded.get(name)]
 }
@@ -30,10 +25,8 @@ self.onmessage = async ({data:{samples, models}}) => {
     const predictions=params.length?classify(samples,params):[]
     if(xls){
       const z=segment(samples)
-      const [{encode,xlsrScore},{newLoader},[,head]]=await Promise.all([
-        import('./xlsr.js'), import('./xload.js'), weights('XLSR')
-      ])
-      const load=await newLoader(progress=>self.postMessage({progress}))
+      const [,head]=await weights('XLSR')
+      const load=await newLoader(progress)
       const score=xlsrScore(head,await encode(z,load))
       predictions.unshift({Model:'V4_Multi_XLSR',Native_Score:score,Score_Type:'logit',
         Experimental_Label:Number(score>=0),Calibrated:false,Label:score>=0?'synthetic':'genuine',
@@ -41,6 +34,9 @@ self.onmessage = async ({data:{samples, models}}) => {
     }
     self.postMessage({success:true,calibrated:false,predictions})
   } catch(e) {
-    self.postMessage({error:e instanceof TypeError ? 'Model download failed. Check your connection and try again.' : e.message})
+    const memory=e instanceof RangeError||/out of memory|allocation failed/i.test(e.message)
+    const message=memory?'This device ran out of memory. Close other tabs and try again, or choose SVM.':
+      e instanceof TypeError?'The browser could not process this model. Reload the page or try another browser.':e.message
+    self.postMessage({error:message})
   }
 }
