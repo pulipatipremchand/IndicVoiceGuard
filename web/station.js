@@ -40,7 +40,7 @@ function showSystem(){
     <div class="pairInput"><input id="pairCode" type="password" autocomplete="off" maxlength="28" placeholder="20 characters" required><button class="action">Connect this PC</button></div>
     <p id="pairError" role="alert">${esc(voiceLink.warning)}</p></form>
     <p>Keep this tab and the connector open. The pairing code stays on this PC.</p>`
- main.innerHTML=head('Model connection','CRNN, SVM and RawNet2 work in your browser. Connect a Windows PC for XLS-R and the original four-model comparison.')+`
+ main.innerHTML=head('Model connection','All four models work in compatible browsers. Connect your Windows PC for the original full-precision XLS-R model.')+`
  <div class="station" id="station"><section>
    <div class="row"><h2>${here?'This PC is connected':online?'Your PC is connected':'Connect your model PC'}</h2>
      <button id="refresh" class="link">Refresh</button></div>

@@ -20,7 +20,7 @@ const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replac
 const names=['XLS-R','CRNN','SVM','RawNet2'], ids=names.map(n=>'V4_Multi_'+n.replace('-',''))
 const info=['Multilingual transformer','Convolutional recurrent network','Support vector machine','Raw waveform network']
 const modes=['Single file','Compare models','Batch'], symbols=['wave','compare','layers']
-let onDevice=true,progressText=""
+let onDevice=true,progressText="",includeXlsr=false
 let page,model=2,mode=0,files=[],job=null,report=null,log=[],message='',urls=[],generation=0,system=null,online=null
 
 function theme(light){
@@ -49,7 +49,7 @@ function art(){
 const mesh=art()
 function head(title,sub){return `<div class="hero">${mesh}<div><h1>${title}</h1><p>${sub}</p></div></div>`}
 const raw=d=>`<details><summary>Source data</summary><pre>${esc(JSON.stringify(d,null,2))}</pre></details>`
-function expectedIds(r){return r.processing==='browser' ? ids.slice(1) : ids}
+function expectedIds(r){return r.processing==='browser'&&!r.includeXlsr ? ids.slice(1) : ids}
 function sourceLabel(r){return r.processing==='browser'?'This device':r.source?'Saved example':'Model PC'}
 function reset(){report=null;message=''}
 function paint(){
@@ -61,6 +61,8 @@ function paint(){
  if(page==='system')return showSystem()
  if(page==='sample')return showSample()
  const lock=job?'disabled':'',batch=mode===2,compare=mode===1
+ const four=!onDevice||includeXlsr
+ const usingXlsr=onDevice&&(compare?includeXlsr:model===0)
  const bars=Array.from({length:21},(_,i)=>`<i style="height:${5+Math.abs(Math.sin(i*4.2)*Math.sin(i*.22))*36}px"></i>`).join('')
  main.innerHTML=head('Voice analysis','Check a recording for signs of synthetic speech.')+
  `<div class="modes">${modes.map((m,i)=>`<button ${lock} aria-pressed="${mode===i}" data-mode="${i}">${icon(symbols[i])}${m}</button>`).join('')}</div>
@@ -78,10 +80,13 @@ function paint(){
  <button data-target="device" aria-pressed="${onDevice}" ${lock}>This device</button>
  <button data-target="pc" aria-pressed="${!onDevice}" ${lock}>Model PC</button>
  </div>
- <div class="row"><h2>Detection model${compare?'s':''}</h2><small>${compare?(onDevice?'All three':'All four'):'Choose one'}</small></div>
- <div class="models">${names.map((n,i)=>onDevice&&i===0?'':`<button data-model="${i}" aria-pressed="${compare||model===i}" ${compare?'disabled':lock}>${icon(['wave','net','svm','pulse'][i])}<span><strong>${n}</strong><small>${info[i]}</small></span><b>${compare||model===i?icon('check'):''}</b></button>`).join('')}</div>
- ${onDevice?'<p class="device-hint">Audio stays on this device. For XLS-R, switch to Model PC.</p>':''}
- <button id="run" class="primary" ${job||!files.length?'disabled':''}>${job?'Analyzing… <span id="timer"></span>':['Analyze audio',onDevice?'Compare three models':'Compare all models','Analyze batch'][mode]+icon('arrow')}</button>
+ <div class="row"><h2>Detection model${compare?'s':''}</h2><small>${compare?(four?'All four':'All three'):'Choose one'}</small></div>
+ <div class="models">${names.map((n,i)=>compare&&!four&&i===0?'':`<button data-model="${i}" aria-pressed="${compare||model===i}" ${compare?'disabled':lock}>${icon(['wave','net','svm','pulse'][i])}<span><strong>${n}</strong><small>${info[i]}</small></span><b>${compare||model===i?icon('check'):''}</b></button>`).join('')}</div>
+ ${onDevice&&compare?`<label class="include-x"><input type="checkbox" id="includeXlsr" ${includeXlsr?'checked':''} ${lock}> Include XLS-R · 634 MB</label>`:''}
+ ${onDevice?`<p class="device-hint">${usingXlsr?'XLS-R downloads about 634 MB on first use. Use Wi-Fi and keep this tab open. Your browser may cache model files.':'Audio stays on this device.'}</p>`:''}
+ ${usingXlsr?'<p class="device-hint">Optimized 16-bit encoder. Scores can differ from the full-precision PC model. <a class="link" href="/xlsr-license.txt" target="_blank" rel="noopener">Model license</a></p>':''}
+ <button id="run" class="primary" ${job||!files.length?'disabled':''}>${job?'Analyzing… <span id="timer"></span>':['Analyze audio',four?'Compare all models':'Compare three models','Analyze batch'][mode]+icon('arrow')}</button>
+ ${job&&usingXlsr?'<button id="stopX" class="link">Stop analysis</button>':''}
  </section></div>
  <div class="privacy">${icon('shield')} <span id="bridge"></span></div>
  <div role="alert" id="error">${esc(message)}</div><div id="result" aria-live="polite">${job?'<div class="processing"><span class="scan"></span><span id="progressText">'+esc(progressText)+'</span></div>':report?result(report):''}</div><div id="exports"></div>
@@ -89,7 +94,7 @@ function paint(){
  main.querySelectorAll('[data-target]').forEach(b=>b.onclick=()=>{
    if(job || onDevice===(b.dataset.target==='device'))return
    onDevice=b.dataset.target==='device'
-   if(onDevice&&model===0)model=2
+
    reset();paint()
    main.querySelector('[data-target="'+b.dataset.target+'"]').focus({preventScroll:true})
  })
@@ -107,6 +112,8 @@ function paint(){
    if(a.duration>60)a.nextElementSibling.textContent='Over 60 seconds. Trim this recording before analysis.'}
  a.onerror=()=>a.nextElementSibling.textContent='Audio preview unavailable in this browser.'
  })
+ if($('includeXlsr'))$('includeXlsr').onchange=e=>{includeXlsr=e.target.checked;reset();paint();$('includeXlsr').focus({preventScroll:true})}
+ if($('stopX'))$('stopX').onclick=()=>deviceAnalysis.stop()
  const drop=$('drop')
  drop.onclick=()=>$('input').click()
  $('input').onchange=e=>choose([...e.target.files])
@@ -141,9 +148,9 @@ async function run(){
  files.forEach(f=>form.append(mode===2?'files':'file',f))
  if(mode!==1)form.append('model',ids[model])
  try{
- const data=onDevice ? await deviceAnalysis.run(files,mode,names[model],progress) : await voiceLink.predict(form,mode,model,files)
+ const data=onDevice ? await deviceAnalysis.run(files,mode,names[model],progress,includeXlsr) : await voiceLink.predict(form,mode,model,files)
  if(!(data.predictions?.length||data.results?.length))throw Error(data.error?.message||data.error||'No predictions returned. Check the recording and try again.')
- report={time:new Date().toISOString(),processing:onDevice?'browser':'pc',mode:modes[mode],files:files.map(f=>f.name),seconds:(Date.now()-job)/1000,data}
+ report={time:new Date().toISOString(),processing:onDevice?'browser':'pc',includeXlsr:onDevice&&(mode===1?includeXlsr:model===0),mode:modes[mode],files:files.map(f=>f.name),seconds:(Date.now()-job)/1000,data}
  log.unshift(report);log.length=Math.min(20,log.length)
  }catch(e){message=explain(e)}
  finally{
@@ -556,10 +563,8 @@ function recordLine(r){
 }
 function registry(){
  return ids.map((id,i)=>{
-  
-  const found=online||i!==0
   return `<div class="engine">${icon(['wave','net','svm','pulse'][i])}<span><b>${names[i]}</b><small>${info[i]}</small></span>
-   <small class="${found?'good':'warn'}">${i!==0?'Device':online?'PC ready':'Needs PC'}</small></div>`
+   <small class="good">${i!==0?'Device':'634 MB'}</small></div>`
  }).join('')
 }
 function dashboard(){
@@ -568,7 +573,7 @@ function dashboard(){
   <div class="welcome">${mesh}
    <div class="eyeline">${icon('shield')} IndicVoiceGuard · Voice analysis</div>
    <h1>Voice dashboard</h1>
-   <p>Run three models in your browser, or connect your PC to include XLS-R.</p>
+   <p>Run all four models in your browser. Choose XLS-R when you’re ready for the larger download.</p>
    <div class="welcome-cta"><a class="launch" href="#analyze">${icon('wave')} ${job?'View analysis':'Analyze audio'} </a>
    <button id="homeRecord" ${job?'disabled':''}>${icon('mic')} Record voice</button></div>
   </div>

@@ -518,3 +518,8 @@ body.light .welcome .art{filter:brightness(.76) saturate(1.4)}
 .privacy svg{flex:none}
 @media(max-width:380px){.target button{padding:5px}}
 
+
+.include-x{display:flex;align-items:center;gap:.65rem;margin:1rem 0;font-size:.95rem;cursor:pointer}
+.include-x input{width:1.2rem;height:1.2rem;flex-shrink:0;accent-color:#a7bb64}
+#stopX{display:block;margin:1rem auto 0}
+.device-hint a{text-decoration:underline;color:inherit}

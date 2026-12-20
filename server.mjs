@@ -89,12 +89,26 @@ export async function relay(request,env,url){
 export default {
  async fetch(request,env){
   const url=new URL(request.url)
+  if(url.pathname.startsWith('/encoder/')){
+    const hash=url.pathname.slice(9)
+    if(!Object.hasOwn(CHUNKS,hash))return fail('Unknown encoder part.',404)
+    const key='encoder/v1/'+hash
+    const bucket=env.BUCKET
+    if(!bucket)return fail('Encoder storage unavailable.',503)
+    if(request.method!=='GET')return fail('Method unavailable.',405)
+    const part=await bucket.get(key)
+    if(!part||part.size!==CHUNKS[hash])return fail('Encoder part unavailable.',503)
+    return new Response(part.body,{headers:{
+      'Content-Type':'application/octet-stream','X-Content-Type-Options':'nosniff',
+      'Cross-Origin-Resource-Policy':'same-origin','Cache-Control':'public, max-age=31536000, immutable'
+    }})
+  }
   if(url.pathname.startsWith('/relay/')){
    try{return await relay(request,env,url)}catch{return fail('Model relay error. Refresh your connection.',503)}
   }
   if(url.pathname.startsWith('/weights/')){
-   // Only the three verified browser packs are published. No relay access here.
-   if(!['/weights/SVM.ivg','/weights/CRNN.ivg','/weights/RawNet2.ivg'].includes(url.pathname))return fail('Unknown model.',404)
+   // Only the four verified browser packs are published. No relay access here.
+   if(!['/weights/XLSR.ivg','/weights/SVM.ivg','/weights/CRNN.ivg','/weights/RawNet2.ivg'].includes(url.pathname))return fail('Unknown model.',404)
    if(request.method!=='GET')return fail('Method unavailable.',405)
    const pack=FILES[url.pathname]
    if(!Array.isArray(pack))return fail('Model unavailable.',404)

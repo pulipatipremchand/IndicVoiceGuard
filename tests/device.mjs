@@ -9,16 +9,16 @@ const origin = 'https://site.example'
 const request = (url, signed=false) => app.fetch(new Request(origin+url, {
   headers: signed ? {'oai-authenticated-user-id':'test'} : {}
 }), {})
-for (const name of models) {
+for (const name of [...models,'XLSR']) {
   const path='/weights/'+name+'.ivg'
   assert.equal((await request(path)).status,200)
   assert.equal((await request(path,true)).status,200)
   assert.equal((await app.fetch(new Request(origin+path,{method:'POST'}),{})).status,405)
 }
-for (const key of ['XLSR.ivg','model.joblib','best_crnn_model.pth','model.safetensors','unknown']) {
+for (const key of ['model.joblib','best_crnn_model.pth','model.safetensors','unknown']) {
   assert.equal((await request('/weights/'+key)).status,404)
 }
-for(const key of ['/','/app.js','/device.js','/predict-worker.js','/inference.js','/station.js','/style.css','/connection.js']){
+for(const key of ['/','/app.js','/device.js','/predict-worker.js','/inference.js','/station.js','/encoder.json','/xlsr.js','/xload.js','/simd.js','/style.css','/connection.js']){
   const page=await request(key)
   assert.equal(page.status,200)
   assert.equal(page.headers.has('location'),false)

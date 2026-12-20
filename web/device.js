@@ -1,7 +1,7 @@
 'use strict'
 // The browser decodes the file locally. Only 16 kHz mono samples reach the compute worker.
 const deviceAnalysis = (() => {
-  let worker, idle
+  let worker, idle, cancel
   function release() {
     clearTimeout(idle)
     worker?.terminate()
@@ -38,16 +38,20 @@ const deviceAnalysis = (() => {
     }
     return mono
   }
-  function predict(samples, models) {
+  function predict(samples, models, progress) {
     return new Promise((resolve,reject)=>{
       clearTimeout(idle)
       worker ??= new Worker('./predict-worker.js',{type:'module'})
-      const timer = setTimeout(()=>{release();reject(Error('Analysis timed out. Retry with a single recording.'))},180000)
+      const timer = setTimeout(()=>{cancel=null;release();reject(Error('Analysis timed out. Retry with a single recording.'))},models.includes('XLS-R')?1200000:180000)
+      cancel=()=>{clearTimeout(timer);cancel=null;release();reject(Error('Analysis stopped. Verified model downloads can be reused.'))}
       worker.onerror = () => {
+        cancel=null
         clearTimeout(timer); release()
         reject(Error('This browser could not start analysis. Reload or use the model PC.'))
       }
       worker.onmessage = ({data})=>{
+        if(data.progress){progress(data.progress);return}
+        cancel=null
         clearTimeout(timer)
         idle = setTimeout(release,300000)
         if (data.error) reject(Error(data.error))
@@ -56,8 +60,8 @@ const deviceAnalysis = (() => {
       worker.postMessage({samples,models},[samples.buffer])
     })
   }
-  async function run(selected, mode, choice, progress) {
-    const models = mode===1 ? ['CRNN','SVM','RawNet2'] : [choice]
+  async function run(selected, mode, choice, progress, includeXlsr=false) {
+    const models = mode===1 ? [...(includeXlsr?['XLS-R']:[]),'CRNN','SVM','RawNet2'] : [choice]
     const results = []
     for (const [index,file] of selected.entries()) {
       const prefix = selected.length>1 ? 'File '+(index+1)+' of '+selected.length+' · ' : ''
@@ -72,7 +76,7 @@ const deviceAnalysis = (() => {
       }
       progress(prefix+'Running '+models.join(', ')+' on this device…')
       try {
-        const row = await predict(samples,models)
+        const row = await predict(samples,models,text=>progress(prefix+text))
         if (mode!==2) return row
         results.push({...row,index})
       } catch (e) {
@@ -82,5 +86,5 @@ const deviceAnalysis = (() => {
     }
     return {success:true,calibrated:false,results}
   }
-  return {run}
+  return {run,stop(){cancel?.()}}
 })()
