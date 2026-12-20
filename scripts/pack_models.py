@@ -63,6 +63,15 @@ def tensors(base, model):
     folder = 'V4_Multi_' + model + '/model/'
     def get(filename):
         return verified(base, folder + filename)
+    if model == 'XLSR':
+        state = TensorReader.read(get('best_xlsr_classifier.pth'))
+        for key in ('mean','std'):
+            state[key] = np.load(get('training_embedding_'+key+'.npy'), allow_pickle=False)
+        if (state['0.weight'].shape != (256,2048) or state['3.weight'].shape != (1,256)
+                or state['mean'].shape != (2048,) or state['std'].shape != (2048,)
+                or np.any(state['std']<=0)):
+            raise ValueError('Invalid XLS-R parameters')
+        return state
     if model == 'SVM':
         scale, svc = joblib.load(get('model.joblib')).steps
         scale, svc = scale[1], svc[1]
@@ -97,7 +106,7 @@ def package(params):
 
 if __name__ == '__main__':
     DEST.mkdir(exist_ok=True)
-    for name in ('SVM', 'CRNN', 'RawNet2'):
+    for name in ('SVM', 'CRNN', 'RawNet2', 'XLSR'):
         data = package(tensors(Path(sys.argv[1]), name))
         (DEST / (name + '.ivg')).write_bytes(data)
         print(name, len(data), hashlib.sha256(data).hexdigest())
