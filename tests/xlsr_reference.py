@@ -69,6 +69,20 @@ if __name__ == '__main__':
     model = load(Path(sys.argv[1]))
     extractor = Wav2Vec2FeatureExtractor(return_attention_mask=True)
     ref = {}
+    def trace(module, inputs, y):
+        if name != '32000':
+            return
+        if isinstance(y, tuple):
+            y = y[0]
+        if module in model.feature_extractor.conv_layers:
+            y = y.transpose(1, 2)
+        a = y[0].float()
+        print('TRACE CPU', tuple(a.shape), float(a.mean()), float(a.std()), a[0, :4].tolist())
+    for m in [*model.feature_extractor.conv_layers, model.feature_projection, *model.encoder.layers,
+              model.encoder.layer_norm]:
+        m.register_forward_hook(trace)
+    print(model.feature_extractor.conv_layers[0])
+    print(model.encoder.layers[0])
     with torch.inference_mode():
         for name, z in signals():
             inputs = extractor([z], sampling_rate=16000, padding=False, return_tensors='pt')

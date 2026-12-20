@@ -57,7 +57,7 @@ function linear(mat,w,key,x){
   const b=w[key+'.bias'], weights=w[key+'.matrix']
   return mat(x,weights,weights.length/b.length,b.length,b)
 }
-function features(mat,w,z){
+function features(mat,w,z,trace){
   let x=new F(z.length)
   // The feature extractor normalizes over the entire waveform.
   let mean=0,variance=0
@@ -72,6 +72,7 @@ function features(mat,w,z){
     const patches=new F(rows*k)
     for(let t=0;t<rows;t++)patches.set(x.subarray(t*step,t*step+k),t*k)
     x=gelu(normalize(linear(mat,w,'c'+i,patches),w,'n'+i))
+    trace?.(x)
   }
   return linear(mat,w,'proj',normalize(x,w,'norm'))
 }
@@ -116,16 +117,18 @@ function attention(mat,w,h){
   return residual(h,linear(mat,w,'down',hidden))
 }
 
-export async function encode(z,load){
+export async function encode(z,load,trace){
   if(z.length!==32000)throw Error('Expected two seconds at 16 kHz.')
   const mat=await matrixEngine()
-  let h=features(mat,unpackLayer(await load(0)),z)
+  let h=features(mat,unpackLayer(await load(0)),z,trace)
+  trace?.(h)
   let pos=unpackLayer(await load(1))
   const norm={'n.weight':pos['norm.weight'].slice(),'n.bias':pos['norm.bias'].slice()}
   h=position(mat,pos,h)
   pos=null
-  for(let i=0;i<24;i++)h=attention(mat,unpackLayer(await load(i+2)),h)
+  for(let i=0;i<24;i++){h=attention(mat,unpackLayer(await load(i+2)),h);trace?.(h)}
   normalize(h,norm,'n')
+  trace?.(h)
   const pooled=new F(2048)
   for(let i=0;i<1024;i++){
     let mean=0,v=0
