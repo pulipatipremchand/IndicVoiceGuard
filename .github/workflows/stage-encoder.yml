@@ -6,6 +6,7 @@ on:
     paths:
       - 'tests/hosted.mjs'
       - 'tests/mobile-webkit.mjs'
+      - '.github/workflows/stage-encoder.yml'
 permissions:
   contents: read
 jobs:
@@ -24,7 +25,7 @@ jobs:
         run: node tests/hosted.mjs
   webkit:
     if: github.repository == 'pulipatipremchand/IndicVoiceGuard' && github.event.repository.private == false
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
