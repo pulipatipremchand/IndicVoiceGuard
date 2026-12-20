@@ -1,0 +1,26 @@
+IndicVoiceGuard | Connect your model PC
+
+1. Extract all files together outside E:\IndicVoiceGuard.
+2. Run Connect_PC.cmd on the Windows machine with the tested F6 install.
+3. Sign in to your private site at https://indicvoiceguard.humbledingo33.chatgpt.site/#system
+   in Microsoft Edge on this PC. Enter the 20-character private code from the
+   connector window. Allow local network access for this site when prompted.
+   Keep the code private and never enter it on a different site.
+4. Leave the PC awake, the connector running and the signed-in tab open.
+   On your phone or other computer use the same site with the same account.
+   To stop, click Disconnect in the host tab and press Ctrl+C in the console.
+   A reload or browser restart may require pairing again. Keep this tab active
+   during analysis. Sleeping tabs can delay or stop requests.
+
+The connector checks F6 files before using the local CPU backend. It accepts
+only local connections from the named site with the current console code.
+No model files are uploaded. Keep the firewall enabled. No port forwarding is
+required. Remote files and results pass through the private site encrypted.
+The relay sees file types, request size, model choice and timing. Use only
+authorized recordings. Inputs are removed when processing completes. Cleanup
+of abandoned transfers runs on subsequent PC activity after 30 minutes.
+The app does not provide guaranteed continuous inference when the PC is off.
+
+If you cannot run the shortcut, open PowerShell in the extracted folder.
+& "E:\IndicVoiceGuard\application\backend\.venv\Scripts\python.exe" -B ".\connect.py" "E:\IndicVoiceGuard"
+
