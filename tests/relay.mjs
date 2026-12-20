@@ -28,7 +28,7 @@ const network=who=>async(url,options={})=>{
  }
  const h=new Headers(options.headers)
  h.set('Origin',base)
- h.set('oai-authenticated-user-id',who)
+ if(who)h.set('oai-authenticated-user-id',who)
  if(options.body)h.set('Content-Length',options.body.size||Buffer.byteLength(options.body))
  return app.fetch(new Request(base+url,{...options,headers:h}),env)
 }
@@ -36,12 +36,14 @@ const program=readFileSync('web/connection.js','utf8')
 const make=new Function('fetch','ids','job','setTimeout',program+'\nreturn voiceLink')
 const client=who=>make(network(who),ids,false,(fn,t)=>setTimeout(fn,Math.min(28,t)))
 const host=client('me'),phone=client('me'),other=client('another')
-assert.equal((await app.fetch(new Request(base+'/relay/status'),env)).status,401)
+assert.deepEqual(await (await app.fetch(new Request(base+'/relay/status'),env)).json(),{online:false,guest:true})
 assert.equal((await app.fetch(new Request(base+'/'),env)).status,200)
 assert.equal((await app.fetch(new Request(base+'/IndicVoiceGuard_Connect.zip'),env)).status,200)
 assert.equal((await phone.status()).online,false)
 await host.connect(code)
 assert.equal((await phone.status()).online,true)
+assert.deepEqual(await client(null).status(),{online:false,guest:true})
+assert.equal((await network(null)('/relay/in/'+'b'.repeat(32)+'/0',{method:'POST',body:'x'.repeat(32)})).status,401)
 assert.equal((await other.status()).online,false)
 for(const mode of [0,1,2]){
  const fs=Array.from({length:mode===2?2:1},()=>new File([trial],'private-original.wav'))
@@ -54,3 +56,22 @@ assert.equal(map.size,0)
 for(const b of sent)for(const v of [trial,'private-original.wav','stub inference response',code])assert(!b.includes(v))
 console.log('PASS user isolation, encrypted single, comparison and batch jobs, results, cleanup')
 
+
+// A visitor cannot claim the signed-in host or write to its queue. Anyone
+// using their own local Windows connector can still run private predictions.
+const guest=client(null)
+assert.equal((await guest.status()).online,false)
+assert.equal((await network(null)('/relay/host',{method:'POST',body:'{}'})).status,401)
+assert.equal((await network(null)('/relay/out/'+'b'.repeat(32))).status,401)
+const writes=sent.length
+await guest.connect(code)
+assert.equal(guest.localOnly,true)
+assert.equal((await guest.status()).here,true)
+assert.equal((await phone.status()).online,false)
+const form=new FormData()
+form.append('file',new File([trial],'test.wav'))
+assert.equal((await guest.predict(form,1,0,[])).stamp,'stub inference response')
+await guest.disconnect()
+assert.equal(sent.length,writes)
+assert.equal(map.size,0)
+console.log('PASS local PC mode without account, private relay remains isolated')

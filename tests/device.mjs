@@ -1,4 +1,4 @@
-// Exercise the built worker response, real private packs and inferencer in Node.
+// Exercise the built worker response, public model packs and inferencer in Node.
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {classify, segment} from '../web/inference.js'
@@ -6,13 +6,23 @@ import app from '../dist/server/index.js'
 const expected = JSON.parse(readFileSync('tests/expected.json','utf8'))
 const models = ['CRNN','SVM','RawNet2']
 const origin = 'https://site.example'
-const request = (url, signed=true) => app.fetch(new Request(origin+url, {
+const request = (url, signed=false) => app.fetch(new Request(origin+url, {
   headers: signed ? {'oai-authenticated-user-id':'test'} : {}
 }), {})
 for (const name of models) {
-  assert.equal((await request('/weights/'+name+'.ivg',false)).status,401)
+  const path='/weights/'+name+'.ivg'
+  assert.equal((await request(path)).status,200)
+  assert.equal((await request(path,true)).status,200)
+  assert.equal((await app.fetch(new Request(origin+path,{method:'POST'}),{})).status,405)
 }
-assert.equal((await request('/weights/XLSR.ivg')).status,404)
+for (const key of ['XLSR.ivg','model.joblib','best_crnn_model.pth','model.safetensors','unknown']) {
+  assert.equal((await request('/weights/'+key)).status,404)
+}
+for(const key of ['/','/app.js','/device.js','/predict-worker.js','/inference.js','/station.js','/style.css','/connection.js']){
+  const page=await request(key)
+  assert.equal(page.status,200)
+  assert.equal(page.headers.has('location'),false)
+}
 assert.throws(()=>segment(new Float32Array(16000)), /silent/)
 assert.throws(()=>segment(new Float32Array(960001)), /60 seconds/)
 assert.throws(()=>segment(new Float32Array([NaN])), /invalid/)
@@ -21,7 +31,10 @@ const requests = []
 let last
 globalThis.self = {postMessage(value){last=value}}
 let corrupt = true
-globalThis.fetch = async path => {
+globalThis.fetch = async (path,options) => {
+  assert.equal(options.credentials,'omit')
+  assert.equal(options.method??'GET','GET')
+  assert.equal(options.body,undefined)
   assert.match(path,/^\/weights\/(SVM|CRNN|RawNet2)\.ivg$/)
   requests.push(path)
   const res = await request(path)
@@ -82,4 +95,4 @@ const single=await api.run([accepted],0,'SVM',()=>{})
 const comp=await api.run([accepted],1,'SVM',()=>{})
 assert.deepEqual(single.predictions[0],comp.predictions[1])
 assert.deepEqual(single.predictions,batch.results[0].predictions)
-console.log('PASS 9 scores, max delta',worst,'plus authentication, corrupt packs, cache, comparisons, single and batch handling')
+console.log('PASS 9 scores, max delta',worst,'plus anonymous access, corrupt packs, cache, comparisons, single and batch handling')

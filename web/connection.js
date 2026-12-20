@@ -25,9 +25,10 @@ const voiceLink=(()=>{
    const binary=body instanceof Blob
    const opts=body===undefined?{}:{method:'POST',headers:{'X-IVG':'1','Content-Type':binary?'application/octet-stream':'application/json'},body:binary?body:JSON.stringify(body)}
    const res=await fetch('/relay/'+op,{...opts,cache:'no-store',signal:AbortSignal.timeout(binary?180000:45000)})
+   if(op==='status'&&res.status===401)return {online:false,guest:true}
    if(res.status===204)return null
    if(res.headers.get('content-type')?.startsWith('application/octet-stream')&&res.ok)return res.arrayBuffer()
-   if(!res.headers.get('content-type')?.includes('json'))throw Error('Open this site while signed in to your account.')
+   if(!res.headers.get('content-type')?.includes('json'))throw Error('The optional PC relay is unavailable. Try this device instead.')
    const reply=await res.json()
    if(!res.ok)throw Error(reply.error||'Connection interrupted.')
    return reply
@@ -97,6 +98,15 @@ const voiceLink=(()=>{
    try{d=await local('/ready',code)}
    catch(e){throw e instanceof TypeError?Error('Open Connect_PC.cmd on this computer and allow local network access when your browser asks.'):e}
    if(!d.ready)throw Error('Your local backend is still starting.')
+   // Local pairing proves possession through the loopback connector. Its
+   // code stays in this tab and must never be sent to the public site.
+   const state=await status().catch(()=>({guest:true}))
+   if(state.guest){
+     active={code,localOnly:true}
+     warning=''
+     update()
+     return
+   }
    const pair=await crypto.subtle.generateKey({...rsa,modulusLength:2048,publicExponent:new Uint8Array([1,0,1])},false,['wrapKey','unwrapKey'])
    const s={code,id:rand(),pub:b64(await crypto.subtle.exportKey('spki',pair.publicKey)),private:pair.privateKey,misses:0,lastCheck:Date.now()}
    await relay('host',{...packet(s),start:true,busy:true})
@@ -111,12 +121,19 @@ const voiceLink=(()=>{
    active=null
    remote=null
    warning=reason
-   if(s)await relay('host',{...packet(s),stop:true}).catch(()=>{})
+   if(s&&!s.localOnly)await relay('host',{...packet(s),stop:true}).catch(()=>{})
    update()
  }
  async function predict(form,mode,model,files){
    if(busy)throw Error('Your PC is finishing another analysis. Try again shortly.')
-   if(active)return local(route[mode],active.code,form)
+   if(active){
+     const current=active
+     try{return await local(route[mode],current.code,form)}
+     catch(e){
+       if(current.localOnly && e instanceof TypeError)await disconnect('Reopen the connector on this PC and reconnect.')
+       throw e
+     }
+   }
    const h=await status()
    if(!h.online)throw Error('Connect the model PC before starting a new analysis.')
    const pub=await crypto.subtle.importKey('spki',unb64(h.pub),rsa,false,['wrapKey'])
@@ -146,6 +163,6 @@ const voiceLink=(()=>{
      throw Error('The model PC took too long. Bring its browser tab to the foreground and try again.')
    } finally {relay('remove/'+id,{}).catch(()=>{})}
  }
- return {status,connect,disconnect,predict,get active(){return !!active},get busy(){return busy},get warning(){return warning}}
+ return {status,connect,disconnect,predict,get localOnly(){return !!active?.localOnly},get active(){return !!active},get busy(){return busy},get warning(){return warning}}
 })()
 

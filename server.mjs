@@ -1,4 +1,4 @@
-// The site gateway authenticates the visitor. Each visitor has an independent
+// Only signed-in visitors can access a remote PC. Each account has a separate
 // inbox. Media and results arrive encrypted with a per-request browser key.
 const MAX_FILE=25*1024*1024+64, KEEP=30*60*1000
 const id=/^[0-9a-f]{32}$/
@@ -14,7 +14,10 @@ async function clean(b,base){
 }
 export async function relay(request,env,url){
  const uid=request.headers.get('oai-authenticated-user-id')
- if(!uid)return fail('Sign in to your site to use the model connection.',401)
+ if(!uid){
+   if(request.method==='GET'&&url.pathname==='/relay/status')return json({online:false,guest:true})
+   return fail('Sign in on both devices to use the private relay.',401)
+ }
  const b=env.BUCKET
  if(!b)return fail('The relay is unavailable.',503)
  const prefix='voice/'+encodeURIComponent(uid)+'/'
@@ -90,7 +93,8 @@ export default {
    try{return await relay(request,env,url)}catch{return fail('Model relay error. Refresh your connection.',503)}
   }
   if(url.pathname.startsWith('/weights/')){
-   if(!request.headers.get('oai-authenticated-user-id'))return fail('Sign in to load this model.',401)
+   // Only the three verified browser packs are published. No relay access here.
+   if(!['/weights/SVM.ivg','/weights/CRNN.ivg','/weights/RawNet2.ivg'].includes(url.pathname))return fail('Unknown model.',404)
    if(request.method!=='GET')return fail('Method unavailable.',405)
    const pack=FILES[url.pathname]
    if(!Array.isArray(pack))return fail('Model unavailable.',404)

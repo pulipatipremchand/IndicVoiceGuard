@@ -9,9 +9,9 @@ const loaded = new Map()
 async function weights(name) {
   if (!Object.hasOwn(digests,name)) throw Error('Choose a supported device model.')
   if (!loaded.has(name)) {
-    const r = await fetch('/weights/'+name+'.ivg',{cache:'no-store',mode:'same-origin',redirect:'error'})
+    const r = await fetch('/weights/'+name+'.ivg',{cache:'no-store',mode:'same-origin',credentials:'omit',redirect:'error'})
     if (!r.ok || !r.headers.get('content-type')?.includes('application/octet-stream')) {
-      throw Error('Model unavailable. Reload the private site while signed in or use your model PC.')
+      throw Error('Model unavailable. Reload the site and try again or use your model PC.')
     }
     const blob = await r.arrayBuffer()
     const sha = new Uint8Array(await crypto.subtle.digest('SHA-256',blob))
@@ -27,6 +27,6 @@ self.onmessage = async ({data:{samples, models}}) => {
     const params = await Promise.all(models.map(weights))
     self.postMessage({success:true, calibrated:false, predictions:classify(samples,params)})
   } catch(e) {
-    self.postMessage({error:e instanceof TypeError ? 'Model download failed. Check your connection and sign in again.' : e.message})
+    self.postMessage({error:e instanceof TypeError ? 'Model download failed. Check your connection and try again.' : e.message})
   }
 }

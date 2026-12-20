@@ -17,7 +17,7 @@ function updateLink(){
  const el=$('bridge')
  if(!el)return
  if(onDevice){
-   el.textContent='This browser analyzes the middle two seconds. It downloads the selected models on first use. Browser decoding can change scores.'
+   el.textContent='No sign-in needed. Your browser downloads the selected models and analyzes the middle two seconds locally. Decoding can affect scores.'
    return
  }
  el.textContent=online?(voiceLink.active?'This computer will process your recording locally.':'Your browser encrypts audio before sending it to your connected PC through the private relay.'):'Connect your PC to run the four detection models. You can select a file or record here first.'
@@ -29,7 +29,7 @@ function updateLink(){
 }
 function showSystem(){
  const here=voiceLink.active
- const ready=`<p>Choose Model PC under Analyze to use all four models.</p><p>${here?'Keep this tab and the connector window open. You can now use the same site on other devices signed in to this account.':'This device can send recordings to your computer for analysis. Keep the connector and its browser tab open there.'}</p>
+ const ready=`<p>Choose Model PC under Analyze to use all four models.</p><p>${voiceLink.localOnly?'This connection works in this tab only. Keep the connector window open on this PC.':here?'Keep this tab and the connector open. Only devices signed in to the same account can use the remote relay.':'This device can send recordings to your computer for analysis. Keep the connector and its browser tab open there.'}</p>
    <div class="shortcuts"><a href="#analyze" class="action">Analyze audio</a>${here?`<button id="unlink" ${voiceLink.busy||job?'disabled':''}>Disconnect</button>`:''}</div>`
  const setup=`<p>Use the Windows computer with IndicVoiceGuard installed on drive E.</p>
    <ol class="instructions"><li>Download and extract the Windows connector.</li>
@@ -39,14 +39,15 @@ function showSystem(){
    <form id="pair"><label for="pairCode">Private connection code</label>
     <div class="pairInput"><input id="pairCode" type="password" autocomplete="off" maxlength="28" placeholder="20 characters" required><button class="action">Connect this PC</button></div>
     <p id="pairError" role="alert">${esc(voiceLink.warning)}</p></form>
-    <p>Leave both windows open and keep the PC awake. Open this link on your phone or laptop with the same account.</p>`
+    <p>Keep this tab and the connector open. The pairing code stays on this PC.</p>`
  main.innerHTML=head('Model connection','CRNN, SVM and RawNet2 work in your browser. Connect a Windows PC for XLS-R and the original four-model comparison.')+`
  <div class="station" id="station"><section>
    <div class="row"><h2>${here?'This PC is connected':online?'Your PC is connected':'Connect your model PC'}</h2>
      <button id="refresh" class="link">Refresh</button></div>
    ${here||online?ready:setup}</section>
   <section><h2>Detection models</h2><div id="engines">${registry()}</div>
-    <p class="relayNote">Remote requests use an encrypted relay. The relay deletes files after processing and clears abandoned transfers older than 30 minutes on subsequent connector activity. Use only recordings you have permission to analyze.</p>
+    <p class="relayNote">Local pairing works without a ChatGPT account. Optional remote access uses an encrypted relay and requires the same account on both devices. Only analyze recordings you have permission to use.</p>
+    ${online?'':'<a href="/signin-with-chatgpt?return_to=%2F%23system" target="_top" class="sub-link">Sign in for remote PC access</a>'}
     <a href="#sample" class="sub-link">View a saved comparison</a>
   </section></div>`
  $('refresh').onclick=async()=>{await health();if(page==='system')showSystem()}
