@@ -96,3 +96,56 @@ const comp=await api.run([accepted],1,'SVM',()=>{})
 assert.deepEqual(single.predictions[0],comp.predictions[1])
 assert.deepEqual(single.predictions,batch.results[0].predictions)
 console.log('PASS 9 scores, max delta',worst,'plus anonymous access, corrupt packs, cache, comparisons, single and batch handling')
+
+// Exercise full scans with deterministic decoded samples, without storing recordings.
+let signal
+class ScanDecode {
+  async decodeAudioData(){
+    return {length:signal.length,duration:signal.length/16000,numberOfChannels:1,sampleRate:16000,getChannelData:()=>signal}
+  }
+}
+const scanner=new Function('Worker','OfflineAudioContext','setTimeout',code+'\nreturn deviceAnalysis')(LocalWorker,ScanDecode,(f,t)=>setTimeout(f,t).unref())
+const scan=(pc,mode=0)=>scanner.scan([accepted],mode,'SVM',()=>{},false,pc)
+for(const [duration,count] of [[1,1],[2,1],[2.1,2],[10,9],[18.175,18],[60,59]]){
+  signal=fixture(Math.round(duration*16000))
+  const {windows}= (await scan(async clip=>{
+    assert.equal(clip.length,Math.min(signal.length,32000))
+    return single.predictions
+  })).results[0]
+  assert.equal(windows.length,count)
+  assert.equal(windows[0].start,0)
+  assert.equal(windows.at(-1).end,duration)
+  for(let i=1;i<count;i++)assert.ok(windows[i].start<=windows[i-1].start+1)
+}
+signal=fixture(67200)
+const comparison=await scan(null,1)
+for(const w of comparison.results[0].windows){
+  await onmessage({data:{samples:signal.slice(Math.round(w.start*16000),Math.round(w.end*16000)),models}})
+  assert.deepEqual(w.predictions,last.predictions)
+}
+signal=new Float32Array(96000)
+signal.set(fixture(16000))
+signal.set(fixture(16000),80000)
+await assert.rejects(scanner.run([accepted],0,'SVM',()=>{}),/silent/)
+const edges=(await scan()).results[0]
+assert.deepEqual(edges.windows.map(w=>w.predictions.length),[1,0,0,0,1])
+signal.fill(0)
+assert.equal((await scan()).results[0].outcome,'No usable audio')
+signal.fill(1)
+assert.ok((await scan(async()=>single.predictions)).results[0].windows.every(w=>w.clipping))
+await assert.rejects(scan(async()=>[]),/Incomplete/)
+await assert.rejects(scan(async()=>{scanner.stop();return single.predictions}),/stopped/)
+signal[0]=NaN
+await assert.rejects(scan(),/Invalid/)
+signal=fixture(960000)
+const start=performance.now()
+assert.equal((await scan()).results[0].scored,59)
+console.log('PASS full scan, edge coverage, quiet center, invalid input, cancellation, three-model parity. 59 SVM windows in',Math.round(performance.now()-start),'ms')
+const appSource=readFileSync('web/app.js','utf8')
+function fragment(start,end){return appSource.slice(appSource.indexOf(start),appSource.indexOf(end,appSource.indexOf(start)))}
+const ui=new Function("const page='analyze'\n"+fragment('const esc=', 'const names=')+fragment('function sourceLabel','function reset')+fragment('function scanResult','function result(')+fragment('function fileOutcomes','function downloadCSV')+'return {scanResult,exportData}')()
+const report={processing:'browser',mode:'Compare models',files:['<clip>.wav'],data:comparison,seconds:1}
+assert.match(ui.scanResult(report),/&lt;clip&gt;/)
+assert.match(ui.scanResult(report),/2.2–4.2 s/)
+assert.equal(ui.exportData([report]).trim().split('\r\n').length,13)
+console.log('PASS escaped filenames, final timestamps and per-model CSV rows')

@@ -1,5 +1,5 @@
 import {newLoader,loadWeights} from './xload.js'
-import {encode,xlsrScore} from './xlsr.js'
+import {encode,encodeMany,xlsrScore} from './xlsr.js'
 import {classify, segment, unpack} from './inference.js'
 
 const digests = {
@@ -18,21 +18,27 @@ async function weights(name) {
   }
   return [name,loaded.get(name)]
 }
-self.onmessage = async ({data:{samples, models}}) => {
+self.onmessage = async ({data:{samples, models, ranges}}) => {
   try {
     const xls=models.includes('XLS-R')
     const params=await Promise.all(models.filter(name=>name!=='XLS-R').map(weights))
-    const predictions=params.length?classify(samples,params):[]
+    const clips=ranges?ranges.map(([a,b])=>samples.subarray(a,b)):[samples]
+    const rows=clips.map((clip,i)=>{
+      if(ranges)progress('Window '+(i+1)+' of '+clips.length)
+      return params.length?classify(clip,params):[]
+    })
     if(xls){
-      const z=segment(samples)
       const [,head]=await weights('XLSR')
       const load=await newLoader(progress)
-      const score=xlsrScore(head,await encode(z,load))
-      predictions.unshift({Model:'V4_Multi_XLSR',Native_Score:score,Score_Type:'logit',
-        Experimental_Label:Number(score>=0),Calibrated:false,Label:score>=0?'synthetic':'genuine',
-        Encoder:'XLS-R 300M · browser 16-bit'})
+      const vectors=ranges?await encodeMany(clips.map(clip=>segment(clip)),load,progress):[await encode(segment(samples),load)]
+      vectors.forEach((vector,i)=>{
+        const score=xlsrScore(head,vector)
+        rows[i].unshift({Model:'V4_Multi_XLSR',Native_Score:score,Score_Type:'logit',
+          Experimental_Label:Number(score>=0),Calibrated:false,Label:score>=0?'synthetic':'genuine',
+          Encoder:'XLS-R 300M · browser 16-bit'})
+      })
     }
-    self.postMessage({success:true,calibrated:false,predictions})
+    self.postMessage({success:true,calibrated:false,...(ranges?{rows}:{predictions:rows[0]})})
   } catch(e) {
     const memory=e instanceof RangeError||/out of memory|allocation failed/i.test(e.message)
     const message=memory?'This device ran out of memory. Close other tabs and try again, or choose SVM.':

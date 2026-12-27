@@ -50,3 +50,11 @@ The default hosted app is public. The site stores encoder objects in BUCKET unde
 To reproduce the encoder using the verified F6 file, install NumPy and safetensors, then run `python scripts/pack_encoder.py path/to/model.safetensors packs/encoder 16`. Check the result against `web/encoder.json`. The local preview can serve matching blocks from this directory. For another host, provision the same blocks under the keys above using the storage owner's tools. The production server exposes no upload endpoint for model data.
 
 To rerun the numerical comparison, use the XLS-R reference workflow and extract its generated vector artifact. Run `python tests/check_xlsr.py F6_MODEL_FOLDER EXTRACTED_ARTIFACT_FOLDER` locally. The classifier stays outside the workflow. The hosted verification uses the public model data and generated waveforms only.
+
+## Experimental full recording scan
+
+Quick check remains the original center crop. Select **Scan full recording** in Analyze to review the decoded signal in two-second windows. The start advances by one second and the last window ends exactly at the recording boundary. A 60-second file has 59 windows. Short clips use the existing padding. For each window the app measures level before normalization, skips RMS below 0.0001 and warns when more than 1% of samples reach 0.999 absolute amplitude. These are quality heuristics. They do not detect speech.
+
+The browser reuses model weights and loads each XLS-R layer once per recording. Model PC mode sends each usable window as mono 16 kHz PCM16 to the selected PC sequentially. Stop interrupts the browser worker or ends a PC scan after its current request. Browser decoding and PCM conversion can affect results.
+
+Review timestamps, jump to audio in the active report, or export window scores as CSV or JSON. A flag means one or more models labeled that window synthetic. Nearby windows overlap, and more tests increase opportunities for false alarms. Window counts do not measure the fraction of manipulated audio. No file-level probability is inferred. Existing research metrics apply to their original evaluation protocol. Validate this mode separately with labeled recordings and known edit times before drawing conclusions.
