@@ -17,7 +17,24 @@ def audit():
     if hashlib.sha256(manifest).hexdigest()!='06bae4006d5f5f05794a26a444305b58981f8bb66fa4fd375c3a99ec75ed279d':
         raise RuntimeError('Connector manifest changed. Download the original kit again.')
     base={'frozen':ROOT,'sources':ROOT/'application/backend','frontend':ROOT/'application/frontend'}
-    for group,items in json.loads(manifest).items():
+    expected_files=json.loads(manifest)
+    # 14.7 changes the routes, service, tests, frontend and adds a worker.
+    # Accept only a complete matching installation. Keep frozen hashes unchanged.
+    if (base['sources']/'app/api/v1/scan_worker_143.py').exists():
+        updates={
+            "sources": {
+                "tests/test_detection_api.py": "1c9e98c582bcfae2aa0d77114936b9ef55f5b52c8309f24d4c6252b2d6a66580",
+                "app/services/inference_service.py": "2ed5f9badd0ffc3a88794bd634079e5728843cc06f25da2b7cf22b40a62ce276",
+                "app/api/v1/predict.py": "c2b0af8c30da8c623d11272d5e44826f6b812a7f83c13c68a3c2ab6f7e2e4036",
+                "app/api/v1/scan_worker_143.py": "d2a86cddac7a4fd6fa84793516ddfd82079a79b38aa4f07794138c2456e51b9e"
+            },
+            "frontend": {
+                "app.js": "57b404a42f652468210c355f9fb3307f1fd989b8d126537c0824ffd6ef91ad64"
+            }
+        }
+        for group,items in updates.items():
+            expected_files[group].update(items)
+    for group,items in expected_files.items():
         for name,expected in items.items():
             path = base[group]/name.replace('\\','/')
             h=hashlib.sha256()
@@ -25,7 +42,7 @@ def audit():
                 for chunk in iter(lambda:f.read(2**20),b''):
                     h.update(chunk)
             if h.hexdigest()!=expected:
-                raise RuntimeError('This file differs from F6: '+name)
+                raise RuntimeError('This file differs from the expected installation: '+name)
 
 
 def get(path):

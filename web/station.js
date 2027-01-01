@@ -17,7 +17,7 @@ function updateLink(){
  const el=$('bridge')
  if(!el)return
  if(onDevice){
-   el.textContent='No sign-in needed. Your browser downloads the selected models and analyzes the middle two seconds locally. Decoding can affect scores.'
+   el.textContent='No sign-in needed. Your browser downloads the selected models and analyzes the full recording locally. Decoding can affect scores.'
    return
  }
  el.textContent=online?(voiceLink.active?'This computer will process your recording locally.':'Your browser encrypts audio before sending it to your connected PC through the private relay.'):'Connect your PC to run the four detection models. You can select a file or record here first.'

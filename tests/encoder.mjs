@@ -22,7 +22,7 @@ for(const [length,v] of Object.entries(ref)){
      n===6144 ? Math.round(Math.sin(i*.07)*11000+Math.sin(i*.21)*2200) :
      (i*1234567+i*i*4253)%65521-32760)/32768)
   const start=performance.now()
-  const h=await encode(segment(z),load,n===32000 && config.bits===16 ? a=>{
+  const h=await encode(segment(n===44500?z.subarray(6250,38250):z),load,n===32000 && config.bits===16 ? a=>{
     const m=a.reduce((x,y)=>x+y,0)/a.length
     console.log('TRACE JS',a.length,m,Math.sqrt(a.reduce((x,y)=>x+(y-m)**2,0)/a.length),JSON.stringify(Array.from(a.slice(0,4))))
   }:undefined)

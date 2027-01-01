@@ -85,8 +85,9 @@ function paint(){
  ${onDevice&&compare?`<label class="include-x"><input type="checkbox" id="includeXlsr" ${includeXlsr?'checked':''} ${lock}> Include XLS-R · 634 MB</label>`:''}
  ${onDevice?`<p class="device-hint">${usingXlsr?'XLS-R downloads about 634 MB on first use. Keep this tab open. If a transfer stops, Retry reuses verified parts saved by your browser.':'Audio stays on this device.'}</p>`:''}
  ${usingXlsr?'<p class="device-hint">Optimized 16-bit encoder. Scores can differ from the full-precision PC model. <a class="link" href="/xlsr-license.txt" target="_blank" rel="noopener">Model license</a></p>':''}
- <button id="run" class="primary" ${job||!files.length?'disabled':''}>${job?'Analyzing… <span id="timer"></span>':['Analyze audio',four?'Compare all models':'Compare three models','Analyze batch'][mode]+icon('arrow')}</button>
- ${job&&usingXlsr?'<button id="stopX" class="link">Stop analysis</button>':''}
+ <p class="device-hint">Every mode scans the entire recording in overlapping two-second windows. Very quiet windows are skipped. Longer recordings take more time, especially with XLS-R. ${onDevice?'':'Each usable window goes to your model PC. Stop takes effect after the current request.'}</p>
+ <button id="run"  class="primary" ${job||!files.length?'disabled':''}>${job?'Analyzing… <span id="timer"></span>':['Analyze audio',four?'Compare all models':'Compare three models','Analyze batch'][mode]+icon('arrow')}</button>
+ ${job?'<button id="stopX" class="link">Stop analysis</button>':''}
  </section></div>
  <div class="privacy">${icon('shield')} <span id="bridge"></span></div>
  <div role="alert" id="error">${esc(message)}${!job&&onDevice&&files.length&&message.includes('Tap Retry')?'<button class="action" id="retryDownload">Retry</button>':''}</div><div id="result" aria-live="polite">${job?'<div class="processing"><span class="scan"></span><span id="progressText">'+esc(progressText)+'</span></div>':report?result(report):''}</div><div id="exports"></div>
@@ -145,11 +146,8 @@ async function run(){
  const progress = text=>{progressText=text;if($('progressText'))$('progressText').textContent=text}
  progress(onDevice?'Preparing audio on this device…':'Waiting for the connected PC…')
  paint()
- const form=new FormData()
- files.forEach(f=>form.append(mode===2?'files':'file',f))
- if(mode!==1)form.append('model',ids[model])
  try{
- const data=onDevice ? await deviceAnalysis.run(files,mode,names[model],progress,includeXlsr) : await voiceLink.predict(form,mode,model,files)
+ const data=await deviceAnalysis.scan(files,mode,names[model],progress,includeXlsr,onDevice?null:pcWindow)
  if(!(data.predictions?.length||data.results?.length))throw Error(data.error?.message||data.error||'No predictions returned. Check the recording and try again.')
  report={time:new Date().toISOString(),processing:onDevice?'browser':'pc',includeXlsr:onDevice&&(mode===1?includeXlsr:model===0),mode:modes[mode],files:files.map(f=>f.name),seconds:(Date.now()-job)/1000,data}
  log.unshift(report);log.length=Math.min(20,log.length)
@@ -163,7 +161,39 @@ async function run(){
   health()
  }
 }
+async function pcWindow(samples){
+ const file=new File([wavBlob([samples],16000)],'window.wav',{type:'audio/wav'})
+ const form=new FormData()
+ form.append('file',file)
+ if(mode!==1)form.append('model',ids[model])
+ const reply=await voiceLink.predict(form,mode===1?1:0,model,[file])
+ if(!reply.predictions?.length)throw Error(reply.error?.message||reply.error||'No PC result for this window.')
+ return reply.predictions
+}
+function scanResult(r){
+ const time=w=>Number(w.start.toFixed(4))+'–'+Number(w.end.toFixed(4))+' s'
+ const label=w=>w.quiet?'Too quiet':w.flag?'Flagged':'No flag'
+ return `<section class="window-report"><div class="row"><h2>Full recording scan</h2><button class="action" id="save">Save JSON</button></div>
+ <p>${sourceLabel(r)} · ${r.seconds.toFixed(1)} s elapsed · Experimental</p>
+ <p>A flag means at least one model marked a window synthetic. Overlapping windows can flag the same sound. These scores cannot establish authenticity or the percentage of altered audio.</p>
+ ${r.data.results.map(row=>{
+ const title='<h3>'+esc(r.files[row.index])+'</h3>'
+ if(!row.success)return title+'<p>'+esc(row.error)+'</p>'
+ const ws=row.windows
+ return title+`<strong>${row.flagged} flagged · ${row.scored} of ${ws.length} windows scored</strong>
+ <div class="window-strip" aria-hidden="true">${ws.map(w=>`<i class="${w.quiet?'quiet':w.flag?'flag':''}" title="${time(w)} · ${label(w)}"></i>`).join('')}</div>
+ <small>Windows in order · Orange flagged · Green no flag · Gray skipped</small>
+ <p>${r.data.models.map(m=>esc(m)+' flagged '+ws.filter(w=>w.predictions.some(p=>p.Model==='V4_Multi_'+m.replace('-','')&&p.Label==='synthetic')).length).join(' · ')}</p>
+ <details open><summary>Window scores</summary><div class="window-list">
+ ${ws.map(w=>`<div><b>${time(w)} · ${label(w)}${w.clipping?' · Possible clipping':''}${w.end-w.start<1.99999?' · Padded':''}</b>
+ ${page==='analyze'?`<button class="link" data-seek="${w.start}" data-track="${row.index}">Listen from here</button>`:''}
+ ${w.predictions.map(p=>`<small data-native-score="${p.Native_Score}">${esc(p.Model.replace('V4_Multi_',''))} · ${esc(p.Label)} · ${p.Native_Score.toFixed(4)} ${esc(p.Score_Type)}</small>`).join('')}</div>`).join('')}
+ </div></details>`
+ }).join('')}
+ <p>Windows advance by one second, with the final window aligned to the end. Short clips are padded. Very quiet windows are skipped. Noise can still be scored. Scores are uncalibrated.</p></section>`
+}
 function result(r){
+ if(r.data.scan)return scanResult(r)
  // IndicVoiceGuard V4.19-F2-R1. All visual and playback state belongs to this report.
  const batch=Array.isArray(r.data.results)
  const multi=!batch && (r.mode===modes[1] || r.data.predictions?.length>1)
@@ -275,7 +305,7 @@ function result(r){
    return `<p><b>${esc(name(p))}</b> · ${esc(info[ids.indexOf(id)]||id)} · ${esc(type(p))}</p>`
   }).join('')}<p>Scores use model-specific scales. The display rounds scores to four decimal places where possible. Source data retains the original values.</p></div></details>`
  const reportHTML=`<section class="ivgr ir-${tone}" aria-label="Voice authenticity report">
-  <div class="ir-top"><div class="ir-title">${svg('wave')}<div><h2>Voice authenticity report</h2><small>${esc(r.mode)} · ${sourceLabel(r)} · ${esc(when)}</small></div></div>
+  <div class="ir-top"><div class="ir-title">${svg('wave')}<div><h2>Voice authenticity report</h2><small>${r.data.scan?"Full scan · ":""}${esc(r.mode)} · ${sourceLabel(r)} · ${esc(when)}</small></div></div>
    <div class="ir-actions"><button type="button" id="save">${svg('download')} Save JSON</button><button type="button" class="ir-print" title="Use Save as PDF in the print dialog">${svg('print')} Print / PDF</button></div></div>
   <div class="ir-summary"><div class="ir-call"><div class="ir-seal">${svg(crest)}</div>
    <div><span class="ir-kicker">${batch?'Batch summary':multi?'Model agreement':'Model prediction'}</span>
@@ -496,6 +526,7 @@ function notice(text,warning=false){
  toastTimeout=setTimeout(()=>{el.hidden=true},4800)
 }
 function fileOutcomes(r){
+ if(r.data.scan)return r.data.results.map(x=>({i:x.index,file:r.files[x.index],outcome:x.outcome,error:x.error||'',predictions:[],windows:x.windows}))
  const isBatch=Array.isArray(r.data.results)
  const groups=isBatch?new Map(r.data.results.map((x,i)=>[Number(x?.index??i),x])):null
  return r.files.map((file,i)=>{
@@ -527,11 +558,15 @@ function csvText(value){
 }
 function exportData(reports){
  const fields=['Time UTC','Mode','File number','Filename','File outcome','Model','Label','Native score','Score type','Report seconds','Error','Processing']
+ const extended=reports.some(r=>r.data.scan)
+ if(extended)fields.push('Start seconds','End seconds','Quality','Scope')
  const lines=[fields]
  for(const r of reports){
   for(const entry of fileOutcomes(r)){
-   for(const p of entry.predictions.length?entry.predictions:[{}]){
-    lines.push([r.time,r.mode,entry.i+1,entry.file,entry.outcome,p?.Model,p?.Label,p?.Native_Score,p?.Score_Type,r.seconds,entry.error,sourceLabel(r)])
+   for(const w of entry.windows||[{predictions:entry.predictions}]){
+    for(const p of w.predictions.length?w.predictions:[{}]){
+    lines.push([r.time,r.mode,entry.i+1,entry.file,entry.outcome,p?.Model,p?.Label,p?.Native_Score,p?.Score_Type,r.seconds,entry.error,sourceLabel(r),...(extended?[w.start,w.end,w.quiet?'Quiet':w.clipping?'Possible clipping':'',r.data.scan?'Full scan':'Center']:[])])
+    }
    }
   }
  }
@@ -559,7 +594,7 @@ function recordLine(r){
  const date=new Date(r.time).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})
  return `<a class="runline" href="#history/${encodeURIComponent(r.time)}">
   ${icon(symbols[modes.indexOf(r.mode)]||'wave')}<span><b>${esc(r.files[0])}${a.length>1?' +'+(a.length-1):''}</b>
-   <small>${esc(r.mode)} · ${sourceLabel(r)} · ${esc(date)} · ${r.seconds.toFixed(1)} s</small></span>
+   <small>${r.data.scan?"Full scan · ":""}${esc(r.mode)} · ${sourceLabel(r)} · ${esc(date)} · ${r.seconds.toFixed(1)} s</small></span>
   <strong class="${color}">${esc(outcome)}</strong></a>`
 }
 function registry(){
@@ -586,7 +621,7 @@ function dashboard(){
    ${bit('pulse','Synthetic',s.synthetic,'Model classification')}
    ${bit('clock','Average time',s.avg,'Per report')}
   </section>
-  ${s.review?`<p class="review-note">${s.review} file${s.review===1?' has':'s have'} mixed, missing or incomplete results. <a href="#history">Review reports</a></p>`:''}
+  ${s.review?`<p class="review-note">${s.review} file${s.review===1?' has':'s have'} window-level, mixed or incomplete results. <a href="#history">Review reports</a></p>`:''}
   <div class="home-panels">
    <section><div class="row"><h2>Recent analyses</h2><a class="sub-link" href="#history">History </a></div>
     ${log.length?log.slice(0,4).map(recordLine).join(''):`<div class="empty-home"><div class="sound-mark">${icon('wave')}</div><b>No analyses in this tab yet</b><small>Review a recorded run from all four models.</small><a href="#sample" class="sub-link">View saved comparison</a></div>`}
@@ -609,6 +644,17 @@ function dashboard(){
 }
 function reportActions(r,target){
  $('save').onclick=()=>save(r)
+ if(r.data.scan){
+   main.querySelectorAll('[data-seek]').forEach(b=>b.onclick=()=>{
+     const tracks=main.querySelectorAll('audio')
+     tracks.forEach(a=>a.pause())
+     const a=tracks[+b.dataset.track]
+     if(a){a.currentTime=+b.dataset.seek;a.play().catch(()=>notice('Use the audio preview to play this file.',true))}
+   })
+   target.innerHTML='<button class="save-csv">Export window CSV</button>'
+   target.querySelector('button').onclick=()=>downloadCSV([r])
+   return
+ }
  if(r.mode===modes[2]){
    target.innerHTML=`<button type="button" class="save-csv">${icon('csv')} Export batch CSV</button>`
    target.querySelector('button').onclick=()=>downloadCSV([r])

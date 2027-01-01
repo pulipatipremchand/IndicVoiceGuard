@@ -526,3 +526,16 @@ body.light .welcome .art{filter:brightness(.76) saturate(1.4)}
 
 #retryDownload{display:flex;margin-top:12px;min-height:44px}
 #progressText{min-width:0;flex:1 1 12rem;overflow-wrap:anywhere}
+
+.window-report{overflow-wrap:anywhere;line-height:1.55}
+.window-report h3{margin:1.5rem 0 .35rem}
+.window-strip{display:flex;gap:2px;margin:1rem 0 .4rem}
+.window-strip i{flex:1;background:#618458;height:28px;border-radius:3px}
+.window-strip .flag{background:#dc7339}
+.window-strip .quiet{background:#a6a49d}
+.window-report summary{cursor:pointer;font-weight:600}
+.window-list{max-height:22rem;overflow:auto;margin:.6rem 0}
+.window-list>div{padding:.75rem;border-bottom:1px solid var(--border);background:var(--soft)}
+.window-list small{display:block;font-variant-numeric:tabular-nums}
+.window-list button{margin-left:.8rem}
+@media print{.window-list{max-height:none;overflow:visible}.window-list button{display:none}}

@@ -137,6 +137,27 @@ export async function encode(z,load,trace){
   h=position(mat,pos,h)
   pos=null
   for(let i=0;i<24;i++){h=attention(mat,unpackLayer(await load(i+2)),h);trace?.(h)}
+  return pool(h,norm,trace)
+}
+
+// Load each encoder layer once per recording. Each window has its own hidden state.
+export async function encodeMany(windows,load,progress){
+  const mat=await matrixEngine(half)
+  let layer=unpackLayer(await load(0))
+  const states=windows.map(z=>features(mat,layer,z).slice())
+  layer=unpackLayer(await load(1))
+  const norm={'n.weight':layer['norm.weight'].slice(),'n.bias':layer['norm.bias'].slice()}
+  for(let i=0;i<states.length;i++)states[i]=position(mat,layer,states[i])
+  for(let k=0;k<24;k++){
+    layer=unpackLayer(await load(k+2))
+    for(let i=0;i<states.length;i++){
+      if(i%5===0)progress('XLS-R layer '+(k+1)+'/24 · window '+(i+1)+'/'+states.length)
+      states[i]=attention(mat,layer,states[i])
+    }
+  }
+  return states.map(h=>pool(h,norm))
+}
+function pool(h,norm,trace){
   normalize(h,norm,'n')
   trace?.(h)
   const pooled=new F(2048)

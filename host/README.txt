@@ -1,7 +1,7 @@
 IndicVoiceGuard | Connect your model PC
 
 1. Extract all files together outside E:\IndicVoiceGuard.
-2. Run Connect_PC.cmd on the Windows machine with the tested F6 install.
+2. Run Connect_PC.cmd on the Windows machine with the original F6 or updated 14.7 install.
 3. Open https://indicvoiceguard.humbledingo33.chatgpt.site/#system
    in Microsoft Edge on this PC. Enter the 20-character private code from the
    connector window. Allow local network access for this site when prompted.

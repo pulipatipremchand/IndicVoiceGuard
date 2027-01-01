@@ -13,7 +13,7 @@ Anyone with the link can open the app without signing in. Go to **Analyze**, cho
 
 The three small models total about 8.1 MB. The optional XLS-R download is about 634 MB. Use Wi-Fi and keep this tab open. The browser verifies each part before use and may cache it locally for future sessions. Incognito mode, browser storage limits or clearing site data may cause a new download. Choose **Stop analysis** to interrupt it. A WebAssembly SIMD-capable browser is needed for XLS-R. A device with limited memory may struggle with this model. A modern browser with Web Audio, Web Crypto and module workers is required. For the most consistent input, use a mono 16 kHz PCM16 WAV. The browser can decode some MP3, MP4 and M4A files depending on codec support. MP4 uses audio only. Each file may be up to 25 MiB and 60 seconds, with up to ten files per batch.
 
-Device inference follows the training pipeline's two-second centered crop, zero-padding, peak normalization and model-specific features. Browser decoding, resampling and floating-point evaluation can change scores or labels, especially near a decision boundary. Native scores are uncalibrated. No result proves authenticity. The saved V4.19-E example and historical research stay separate from new reports.
+Device inference follows the training pipeline’s per-window zero-padding, peak normalization and model-specific features. Browser decoding, resampling and floating-point evaluation can change scores or labels, especially near a decision boundary. Native scores are uncalibrated. No result proves authenticity. The saved V4.19-E example and historical research stay separate from new reports.
 
 ## Public access and privacy
 
@@ -50,3 +50,11 @@ The default hosted app is public. The site stores encoder objects in BUCKET unde
 To reproduce the encoder using the verified F6 file, install NumPy and safetensors, then run `python scripts/pack_encoder.py path/to/model.safetensors packs/encoder 16`. Check the result against `web/encoder.json`. The local preview can serve matching blocks from this directory. For another host, provision the same blocks under the keys above using the storage owner's tools. The production server exposes no upload endpoint for model data.
 
 To rerun the numerical comparison, use the XLS-R reference workflow and extract its generated vector artifact. Run `python tests/check_xlsr.py F6_MODEL_FOLDER EXTRACTED_ARTIFACT_FOLDER` locally. The classifier stays outside the workflow. The hosted verification uses the public model data and generated waveforms only.
+
+## Experimental full recording scan
+
+Single file, Compare models and Batch always scan the recording in overlapping two-second windows. This includes microphone input. The start advances by one second and the last window ends exactly at the recording boundary. A 60-second file has 59 windows. Short clips use the existing padding. For each window the app measures level before normalization, skips RMS below 0.0001 and warns when more than 1% of samples reach 0.999 absolute amplitude. These are quality heuristics. They do not detect speech.
+
+The browser reuses model weights and loads each XLS-R layer once per recording. Model PC mode sends each usable window as mono 16 kHz PCM16 to the selected PC sequentially. Stop interrupts the browser worker or ends a PC scan after its current request. Browser decoding and PCM conversion can affect results.
+
+Review timestamps, jump to audio in the active report, or export window scores as CSV or JSON. A flag means one or more models labeled that window synthetic. Nearby windows overlap, and more tests increase opportunities for false alarms. Window counts do not measure the fraction of manipulated audio. No file-level probability is inferred. Existing research metrics apply to their original evaluation protocol. Validate this mode separately with labeled recordings and known edit times before drawing conclusions.

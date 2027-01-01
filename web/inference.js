@@ -19,7 +19,8 @@ export function unpack(buffer) {
 
 export function segment(samples) {
   if (!samples.length || samples.length > 960000) throw Error('Use a recording of up to 60 seconds.')
-  const z = new F(32000), offset = Math.floor(Math.max(0, samples.length - z.length) / 2)
+  if (samples.length>32000) throw Error('Expected one scan window.')
+  const z = new F(32000), offset = 0
   const left = Math.floor(Math.max(0, z.length - samples.length) / 2)
   let peak = 0
   for (let i = 0; i < Math.min(z.length, samples.length); ++i) {
@@ -30,7 +31,7 @@ export function segment(samples) {
     z[left + i] = v
     peak = Math.max(peak, Math.abs(v))
   }
-  if (!peak) throw Error('The middle two seconds are silent. Choose a clip with speech in the middle.')
+  if (!peak) throw Error('This window is silent.')
   for (let i = 0; i < z.length; ++i) z[i] = Math.fround(Math.fround(.95) * z[i]) / peak
   return z
 }
